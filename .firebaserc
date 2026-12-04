@@ -1,0 +1,13 @@
+{
+  "projects": {},
+  "targets": {
+    "collab-learn-6b53c": {
+      "hosting": {
+        "shiftline": [
+          "shiftline-roster-aadi"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

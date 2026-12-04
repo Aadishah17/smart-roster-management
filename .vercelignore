@@ -1,5 +1,7 @@
 output/
 .playwright-cli/
+.firebase/
+firebase-debug*.log
 dist/
 *.eml
 .env*

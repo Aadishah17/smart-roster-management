@@ -2,7 +2,7 @@
 
 Shiftline helps an operations manager plan a month of coverage for customer support, abandoned cart conversions, retention, and non-delivery report management across multiple D2C brands. Built by Aadi Shah for the Datastraw Tech Internship Assessment.
 
-[Open Shiftline on Vercel](https://shiftline-roster-aadi.vercel.app/) · [Watch the 3-minute 38-second walkthrough](https://shiftline-roster-aadi.vercel.app/demo/) · [Open the browser-local edition](https://aadishah17.github.io/smart-roster-management/)
+[Open Shiftline on Firebase](https://shiftline-roster-aadi.web.app/) · [Watch the 3-minute 38-second walkthrough](https://shiftline-roster-aadi.web.app/demo/) · [Open Shiftline on Vercel](https://shiftline-roster-aadi.vercel.app/) · [Open the browser-local edition](https://aadishah17.github.io/smart-roster-management/)
 
 Choose **Generate roster** for December 2026 to start. The shared application opens a separate fictional workspace for each evaluator. To collaborate across devices, choose **Workspace edit link** and send that private link to the other manager. Anyone with the private link can edit that workspace.
 
@@ -18,6 +18,18 @@ npm run dev
 Open the URL printed by Vite. Run `npm test` for the scheduling, validation and shared-storage API tests. Run `npm run build` for the static production bundle and `npm run preview` to serve it locally. The browser-local demo starts with fictional data and requires no credentials or `.env` file.
 
 To test shared editing locally, run `npm run build:shared` followed by `npm run preview:shared`. The preview uses SQLite at `output/preview-workspaces.sqlite`. Open the private edit link in a second browser profile to check a saved change.
+
+## Deploy to Firebase Hosting
+
+Firebase Hosting serves the client, fonts, captions and video. The Firebase build calls the existing Shiftline Vercel API for shared editing, validation, reset and undo. Both hosts use the same private workspace store. A fresh browser opens a new demo on either host. To open an existing workspace on the other host, preserve the private link's `#workspace=…` fragment when changing its hostname.
+
+The repository maps the `shiftline` Hosting target to a separate site in the `collab-learn-6b53c` project. From the repository root, run the following command with an authenticated Firebase CLI. The predeploy hook runs `npm run build:firebase` and uploads `output/firebase-hosting` to the named site.
+
+```sh
+firebase deploy --only hosting:shiftline --project collab-learn-6b53c
+```
+
+For a different site, set up its Hosting target and update the two exact allowed Firebase origins in [the workspace endpoint](api/workspace.ts). The build uses the public API address in [the shared client](src/sharedWorkspace.ts), which must also be permitted by the Hosting content security policy in [firebase.json](firebase.json).
 
 ## Deploy to Vercel
 

@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .vercel/
+.firebase/
+firebase-debug*.log
 .env*
 !.env.example
 output/

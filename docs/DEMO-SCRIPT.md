@@ -1,6 +1,6 @@
 # Smart Roster demo walkthrough
 
-[Watch the recorded walkthrough with captions](https://shiftline-roster-aadi.vercel.app/demo/). The 3-minute 38-second recording shows the browser-local edition. The outline below is a reusable live script with extra time for pointing out results.
+[Watch the recorded walkthrough with captions](https://shiftline-roster-aadi.web.app/demo/). The 3-minute 38-second recording shows the browser-local edition. The outline below is a reusable live script with extra time for pointing out results.
 
 **Target runtime is 4 minutes 20 seconds.** Open a fresh browser workspace, use December 2026, and keep the app in a wide desktop viewport so the inspector and conflict panel are visible. Verify the final recording against the app before submitting it.
 

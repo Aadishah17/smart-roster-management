@@ -19,7 +19,7 @@ type StoredWorkspace = Awaited<ReturnType<typeof readWorkspace>>;
 type SaveMode = 'edit' | 'reset' | 'undo';
 type Page = 'roster' | 'configuration';
 type Modal = 'demo' | 'reset' | 'undo' | 'guide' | 'share';
-const centralHost = import.meta.env.MODE === 'central';
+const centralHost = import.meta.env.MODE === 'central' || import.meta.env.MODE === 'firebase';
 
 function otherAssignments(workspace: Workspace, month: string) {
   return Object.values(workspace.rosters).filter((record) => record.month !== month).flatMap((record) => record.assignments);

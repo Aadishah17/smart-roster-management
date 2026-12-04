@@ -118,3 +118,58 @@ describe('Vercel private workspace storage', () => {
     expect((await read()).status).toBe(503);
   });
 });
+
+describe('Firebase Hosting access to Vercel workspaces', () => {
+  const sites = ['https://shiftline-roster-aadi.web.app', 'https://shiftline-roster-aadi.firebaseapp.com'];
+  function preflight(origin: string, method = 'PUT', headers = 'authorization, content-type', endpoint = url) {
+    return api.fetch(new Request(endpoint, {
+      method: 'OPTIONS',
+      headers: { Origin: origin, 'Access-Control-Request-Method': method, 'Access-Control-Request-Headers': headers },
+    }));
+  }
+
+  it.each(sites)('supports bearer-key editing and returns readable errors to %s', async (site) => {
+    for (const method of ['GET', 'PUT']) {
+      const reply = await preflight(site, method);
+      expect(reply.status).toBe(204);
+      expect(reply.headers.get('access-control-allow-origin')).toBe(site);
+      expect(reply.headers.get('access-control-allow-methods')).toBe('GET, PUT');
+      expect(reply.headers.get('access-control-allow-headers')).toBe('Authorization, Content-Type');
+      expect(reply.headers.get('access-control-allow-credentials')).toBeNull();
+    }
+    expect(get).not.toHaveBeenCalled();
+    const headers = { Origin: site, 'Sec-Fetch-Site': 'cross-site', Authorization: `Bearer ${key}` };
+    const response = await api.fetch(new Request(url, {
+      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedRevision: 0, mode: 'edit', workspace: workspace('Firebase edit') }),
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe(site);
+    const loaded = await api.fetch(new Request(url, { headers }));
+    expect((await loaded.json()).workspace.model.brands[0].name).toBe('Firebase edit');
+    const unauthorized = await api.fetch(new Request(url, { headers: { Origin: site } }));
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get('access-control-allow-origin')).toBe(site);
+    expect(unauthorized.headers.get('vary')).toContain('Origin');
+  });
+
+  it('restricts cross-origin access to this route, approved origins, methods and headers', async () => {
+    const lookalike = sites[0] + '.example';
+    for (const response of [
+      await preflight(lookalike),
+      await preflight(sites[0]!, 'DELETE'),
+      await preflight(sites[0]!, 'PUT', 'authorization, x-custom'),
+      await api.fetch(new Request(url, { headers: { Origin: lookalike, Authorization: `Bearer ${key}` } })),
+      await api.fetch(new Request(url, { method: 'PUT', headers: { 'Sec-Fetch-Site': 'cross-site' } })),
+    ]) {
+      expect(response.status).toBe(403);
+      expect(response.headers.get('access-control-allow-origin')).toBeNull();
+      expect(response.headers.get('vary')).toContain('Origin');
+    }
+    const otherPath = await preflight(sites[0]!, 'GET', 'authorization', origin + '/api/another');
+    expect(otherPath.status).toBe(404);
+    expect(otherPath.headers.get('access-control-allow-origin')).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+  });
+});

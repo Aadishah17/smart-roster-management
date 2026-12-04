@@ -13,6 +13,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:vercel": "tsc --noEmit && vite build --mode central",
+    "build:firebase": "tsc --noEmit && vite build --mode firebase --outDir output/firebase-hosting",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",

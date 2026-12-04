@@ -3,6 +3,9 @@ import type { StoredWorkspace, Workspace } from './workspace';
 
 const keyPattern = /^[a-f0-9]{64}$/;
 const storageName = 'shiftline-private-workspace';
+const workspaceEndpoint = import.meta.env.MODE === 'firebase'
+  ? 'https://shiftline-roster-aadi.vercel.app/api/workspace'
+  : '/api/workspace';
 const timeoutMs = 12_000;
 let inMemoryKey: string | undefined;
 
@@ -64,7 +67,7 @@ async function request(key: string, data?: {
   let response: Response;
   let result: unknown;
   try {
-    response = await fetch('/api/workspace', {
+    response = await fetch(workspaceEndpoint, {
       method: data ? 'PUT' : 'GET',
       headers: {
         Authorization: 'Bearer ' + key,

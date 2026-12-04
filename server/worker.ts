@@ -276,7 +276,9 @@ async function editWorkspace<V extends string | number>(request: Request, store:
   return json(next);
 }
 
-export async function handleWorkspace<V extends string | number>(request: Request, store: WorkspaceStore<V>): Promise<Response> {
+export async function handleWorkspace<V extends string | number>(
+  request: Request, store: WorkspaceStore<V>, trustedOrigin: string | null = null,
+): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== API_PATH) return json({ error: 'API route not found.' }, 404);
   if (request.method !== 'GET' && request.method !== 'PUT') {
@@ -284,7 +286,8 @@ export async function handleWorkspace<V extends string | number>(request: Reques
   }
   try {
     const origin = request.headers.get('origin');
-    if (request.method === 'PUT' && ((origin && origin !== url.origin) || request.headers.get('sec-fetch-site') === 'cross-site')) {
+    const crossSite = (origin && origin !== url.origin) || request.headers.get('sec-fetch-site') === 'cross-site';
+    if (request.method === 'PUT' && crossSite && !(origin && origin === trustedOrigin)) {
       throw new ApiError(403, 'Open Shiftline directly to save changes.');
     }
     const id = await workspaceId(request);
