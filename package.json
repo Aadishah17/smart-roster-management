@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "overrides": {
+    "@vercel/cli-config": { "zod": "4.6.6" }
+  },
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:vercel": "tsc --noEmit && vite build --mode central",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
@@ -18,6 +22,7 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.0",
     "@fontsource-variable/manrope": "5.3.0",
+    "@vercel/blob": "2.9.0",
     "lucide-react": "1.87.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

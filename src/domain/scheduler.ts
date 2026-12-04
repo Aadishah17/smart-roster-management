@@ -1,4 +1,4 @@
-import { monthDates as rosterDates, weekday, type Allocation, type Assignment, type CoverageRule, type Employee, type Model, type Roster } from './model';
+import { monthDates as rosterDates, weekday, type Allocation, type Assignment, type CoverageRule, type Employee, type Model, type Roster } from './model.js';
 
 export { rosterDates };
 

@@ -1,8 +1,8 @@
-import { calendarLabels, isMonth } from '../src/domain/model';
-import type { Model, Roster } from '../src/domain/model';
-import { validateRoster } from '../src/domain/scheduler';
-import { createDemoModel } from '../src/domain/seed';
-import type { Workspace } from '../src/workspace';
+import { calendarLabels, isMonth } from '../src/domain/model.js';
+import type { Model, Roster } from '../src/domain/model.js';
+import { validateRoster } from '../src/domain/scheduler.js';
+import { createDemoModel } from '../src/domain/seed.js';
+import type { StoredWorkspace, Workspace } from '../src/workspace.js';
 
 type Value = string | number | null;
 interface Statement {
@@ -19,6 +19,12 @@ interface WorkspaceRow {
   revision: number;
   current_data: string;
   reset_backup: string | null;
+}
+
+// The storage version used for the conditional write comes from the same read as the snapshot.
+export interface WorkspaceStore<Version extends string | number> {
+  read(id: string): Promise<{ version: Version; snapshot: StoredWorkspace } | null>;
+  write(id: string, previous: Version | null, next: StoredWorkspace): Promise<boolean>;
 }
 
 const MAX_BODY_BYTES = 900_000;
@@ -214,71 +220,90 @@ async function workspaceId(request: Request): Promise<string> {
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function workspaceResponse(row: WorkspaceRow | null): Response {
-  if (!row) return json({ revision: 0 });
-  return json({
-    revision: row.revision,
-    workspace: JSON.parse(row.current_data),
-    ...(row.reset_backup ? { backup: JSON.parse(row.reset_backup) } : {}),
-  });
+function d1Workspaces(db: WorkerEnv['DB']): WorkspaceStore<number> {
+  return {
+    async read(id) {
+      const row = await db.prepare(`SELECT ${DATABASE_COLUMNS} FROM roster_workspaces WHERE id = ?`).bind(id).first<WorkspaceRow>();
+      if (!row) return null;
+      return {
+        version: row.revision,
+        snapshot: {
+          revision: row.revision,
+          workspace: JSON.parse(row.current_data),
+          ...(row.reset_backup ? { backup: JSON.parse(row.reset_backup) } : {}),
+        },
+      };
+    },
+    async write(id, previous, next) {
+      const data = JSON.stringify(next.workspace);
+      const backup = next.backup ? JSON.stringify(next.backup) : null;
+      const change = previous === null
+        ? db.prepare(`INSERT INTO roster_workspaces (id, revision, current_data, reset_backup) VALUES (?, ?, ?, ?)
+          ON CONFLICT(id) DO NOTHING RETURNING revision`).bind(id, next.revision, data, backup)
+        : db.prepare(`UPDATE roster_workspaces SET revision = ?, current_data = ?, reset_backup = ?
+          WHERE id = ? AND revision = ? RETURNING revision`).bind(next.revision, data, backup, id, previous);
+      return (await change.first()) !== null;
+    },
+  };
 }
 
-async function editWorkspace(request: Request, env: WorkerEnv, id: string): Promise<Response> {
+function revisionConflict(): ApiError {
+  return new ApiError(409, 'This workspace changed in another browser or tab. Reload to get the latest version.', 'revision-conflict');
+}
+
+async function editWorkspace<V extends string | number>(request: Request, store: WorkspaceStore<V>, id: string): Promise<Response> {
   const body = await cappedJson(request);
   requireValid(object(body, ['expectedRevision', 'workspace', 'mode']) && integer(body.expectedRevision, 0, Number.MAX_SAFE_INTEGER - 1)
     && record(body.workspace) && (body.mode === 'edit' || body.mode === 'reset' || body.mode === 'undo'), 'Invalid save request.');
   const { expectedRevision, mode } = body;
-  let row: WorkspaceRow | null;
-  // Each write combines its revision check and mutation in one conditional SQL statement.
+  const current = await store.read(id);
+  if ((current?.snapshot.revision ?? 0) !== expectedRevision) throw revisionConflict();
+  let backup = current?.snapshot.backup;
+  let workspace: Workspace;
   if (mode === 'undo') {
-    row = await env.DB.prepare(`UPDATE roster_workspaces SET current_data = reset_backup, reset_backup = NULL, revision = revision + 1
-      WHERE id = ? AND revision = ? AND reset_backup IS NOT NULL RETURNING ${DATABASE_COLUMNS}`)
-      .bind(id, expectedRevision).first<WorkspaceRow>();
-    if (!row) {
-      const current = await env.DB.prepare('SELECT revision FROM roster_workspaces WHERE id = ?').bind(id).first<{ revision: number }>();
-      if ((current?.revision ?? 0) === expectedRevision) throw new ApiError(409, 'There is no reset to undo.', 'no-backup');
-    }
+    if (!backup) throw new ApiError(409, 'There is no reset to undo.', 'no-backup');
+    workspace = backup;
+    backup = undefined;
+  } else if (mode === 'reset') {
+    workspace = { version: 1, model: createDemoModel(), rosters: {} };
+    backup = current?.snapshot.workspace ?? workspace;
   } else {
-    const workspace = mode === 'reset' ? { version: 1, model: createDemoModel(), rosters: {} } : workspaceShape(body.workspace);
-    const data = JSON.stringify(workspace);
-    if (expectedRevision === 0) {
-      row = await env.DB.prepare(`INSERT INTO roster_workspaces (id, revision, current_data, reset_backup) VALUES (?, 1, ?, ?)
-        ON CONFLICT(id) DO NOTHING RETURNING ${DATABASE_COLUMNS}`).bind(id, data, mode === 'reset' ? data : null).first<WorkspaceRow>();
-    } else if (mode === 'reset') {
-      row = await env.DB.prepare(`UPDATE roster_workspaces SET current_data = ?, reset_backup = current_data, revision = revision + 1
-        WHERE id = ? AND revision = ? RETURNING ${DATABASE_COLUMNS}`).bind(data, id, expectedRevision).first<WorkspaceRow>();
-    } else {
-      row = await env.DB.prepare(`UPDATE roster_workspaces SET current_data = ?, revision = revision + 1
-        WHERE id = ? AND revision = ? RETURNING ${DATABASE_COLUMNS}`).bind(data, id, expectedRevision).first<WorkspaceRow>();
-    }
+    workspace = workspaceShape(body.workspace);
   }
-  if (!row) throw new ApiError(409, 'This workspace changed in another browser or tab. Reload to get the latest version.', 'revision-conflict');
-  return workspaceResponse(row);
+
+  const next = { revision: expectedRevision + 1, workspace, ...(backup && { backup }) };
+  if (!await store.write(id, current?.version ?? null, next)) throw revisionConflict();
+  return json(next);
+}
+
+export async function handleWorkspace<V extends string | number>(request: Request, store: WorkspaceStore<V>): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname !== API_PATH) return json({ error: 'API route not found.' }, 404);
+  if (request.method !== 'GET' && request.method !== 'PUT') {
+    return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, PUT' });
+  }
+  try {
+    const origin = request.headers.get('origin');
+    if (request.method === 'PUT' && ((origin && origin !== url.origin) || request.headers.get('sec-fetch-site') === 'cross-site')) {
+      throw new ApiError(403, 'Open Shiftline directly to save changes.');
+    }
+    const id = await workspaceId(request);
+    if (request.method === 'PUT') return await editWorkspace(request, store, id);
+    const current = await store.read(id);
+    return json(current?.snapshot ?? { revision: 0 });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const headers = error.status === 401 ? { 'www-authenticate': 'Bearer' } : undefined;
+      return json({ error: error.message, ...(error.code && { code: error.code }) }, error.status, headers);
+    }
+    return json({ error: 'The central workspace is unavailable. Try again shortly.' }, 503);
+  }
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-    if (url.pathname !== API_PATH) return json({ error: 'API route not found.' }, 404);
-    if (request.method !== 'GET' && request.method !== 'PUT') {
-      return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, PUT' });
-    }
-    try {
-      const origin = request.headers.get('origin');
-      if (request.method === 'PUT' && ((origin && origin !== url.origin) || request.headers.get('sec-fetch-site') === 'cross-site')) {
-        throw new ApiError(403, 'Open Shiftline directly to save changes.');
-      }
-      const id = await workspaceId(request);
-      if (request.method === 'PUT') return await editWorkspace(request, env, id);
-      const row = await env.DB.prepare(`SELECT ${DATABASE_COLUMNS} FROM roster_workspaces WHERE id = ?`).bind(id).first<WorkspaceRow>();
-      return workspaceResponse(row);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        const headers = error.status === 401 ? { 'www-authenticate': 'Bearer' } : undefined;
-        return json({ error: error.message, ...(error.code && { code: error.code }) }, error.status, headers);
-      }
-      return json({ error: 'The central workspace is unavailable. Try again shortly.' }, 503);
-    }
+  fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (pathname !== '/api' && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    return handleWorkspace(request, d1Workspaces(env.DB));
   },
 };

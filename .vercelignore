@@ -1,0 +1,5 @@
+output/
+.playwright-cli/
+dist/
+*.eml
+.env*

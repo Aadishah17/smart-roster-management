@@ -2,7 +2,7 @@
 
 Shiftline helps an operations manager plan a month of coverage for customer support, abandoned cart conversions, retention, and non-delivery report management across multiple D2C brands. Built by Aadi Shah for the Datastraw Tech Internship Assessment.
 
-[Open the shared roster application](https://shiftline-roster-aadi.web.app/) · [Watch the 3-minute 38-second walkthrough](https://aadishah17.github.io/smart-roster-management/demo/) · [Open the browser-local edition](https://aadishah17.github.io/smart-roster-management/)
+[Open Shiftline on Vercel](https://shiftline-roster-aadi.vercel.app/) · [Watch the 3-minute 38-second walkthrough](https://shiftline-roster-aadi.vercel.app/demo/) · [Open the browser-local edition](https://aadishah17.github.io/smart-roster-management/)
 
 Choose **Generate roster** for December 2026 to start. The shared application opens a separate fictional workspace for each evaluator. To collaborate across devices, choose **Workspace edit link** and send that private link to the other manager. Anyone with the private link can edit that workspace.
 
@@ -17,11 +17,23 @@ npm run dev
 
 Open the URL printed by Vite. Run `npm test` for the scheduling, validation and shared-storage API tests. Run `npm run build` for the static production bundle and `npm run preview` to serve it locally. The browser-local demo starts with fictional data and requires no credentials or `.env` file.
 
-### Deploy
+To test shared editing locally, run `npm run build:shared` followed by `npm run preview:shared`. The preview uses SQLite at `output/preview-workspaces.sqlite`. Open the private edit link in a second browser profile to check a saved change.
 
-The repository includes a GitHub Actions workflow that runs the tests, checks dependencies and publishes `dist` to GitHub Pages. In a fork, set **Settings → Pages → Source** to **GitHub Actions** and run **Verify and deploy roster**. To use Vercel, import the repository with the Vite preset, build with `npm run build` and serve `dist`. A clean browser profile opens a fresh fictional workspace.
+## Deploy to Vercel
 
-For a shared deployment, run `npm run build:shared`. Deploy `dist/server/index.js` as a Worker with a Cloudflare D1 binding named `DB`, using the migration in [`drizzle/0000_workspaces.sql`](drizzle/0000_workspaces.sql). The bundled Worker serves application assets and the storage API from the same origin. Use `npm run preview:shared` after the shared build to preview it locally with a file-backed SQLite database. This preview uses Node.js 22.13 or later for `node:sqlite` and lets multiple browser profiles open the same roster by private edit link.
+Link this repository to a Vercel project and connect a **private** Vercel Blob store to its **Production** environment. The project connection supplies the store ID. The Vercel Function authenticates with a short-lived OIDC token. [Vercel Blob authentication](https://vercel.com/changelog/vercel-blob-now-supports-oidc-authentication)
+
+For a new project and store, run these commands from the repository root while signed in to the Vercel CLI. Select the team and project that should own the deployment.
+
+```sh
+npx vercel link
+npx vercel blob create-store shiftline-workspaces --access private --environment production --yes
+npx vercel deploy --prod
+```
+
+[`vercel.json`](vercel.json) runs `npm run build:vercel`, which builds the Vite client in `central` mode and outputs static assets to `dist`. Vercel also deploys [`api/workspace.ts`](api/workspace.ts) as a Node.js Function at `/api/workspace`. The client uses that endpoint to save and load shared rosters. To exercise shared writes on a Preview deployment, connect a separate private store to the Preview environment before deploying it.
+
+The browser-local edition on GitHub Pages uses `npm run build` and IndexedDB. To publish this edition from a fork, set **Settings → Pages → Source** to **GitHub Actions** and run **Verify and deploy roster**.
 
 ## Try the demonstration
 
@@ -37,9 +49,9 @@ See the [demo script](docs/DEMO-SCRIPT.md) for the complete walkthrough, the [ap
 
 ## Architecture and configuration
 
-React and TypeScript implement the workspace and forms. A framework-independent TypeScript module generates assignments and validates them for the roster and publication controls. The static edition uses one versioned IndexedDB workspace per browser profile and origin. The shared edition uses one D1/SQLite workspace record containing the versioned model and rosters. A manager can use the same private edit link across browsers. Anyone holding the link has access to that workspace.
+React and TypeScript implement the workspace and forms. A framework-independent TypeScript module generates assignments and validates them for the roster and publication controls. The static edition uses one versioned IndexedDB workspace per browser profile and origin. The Vercel Function stores one private JSON object per workspace, addressed by the SHA-256 digest of its edit key. Anyone holding a workspace's private edit link can open and edit it across browsers.
 
-Each edition performs revision checks to reject stale writes. Restoring the demo atomically saves the previous workspace as a one-step backup and replaces the active workspace with the sample data. The shared API validates the payload and checks published rosters against the same mandatory rules before saving.
+Each edition performs revision checks to reject stale writes. On Vercel, the function reads the current object directly from Blob storage and conditions each update on its ETag. Concurrent edits return HTTP 409 so the manager can reload. Restoring the demo atomically saves the previous workspace as a one-step backup and replaces the active workspace with the sample data. The shared API validates the payload and checks published rosters against the same mandatory rules before saving.
 
 ```mermaid
 erDiagram
@@ -92,7 +104,7 @@ The app calculates dated demand, proposes assignments, revalidates edits and off
 
 ### 7. If the team and brand count doubled, what would you change?
 
-I would benchmark typical months and deliberately sparse eligibility graphs, then track generator runtime and unfilled demand as the team scales. The interface can render months progressively if the grid becomes a bottleneck. If workspace-wide writes become a source of contention, I would normalize the D1 workspace into employee, rule and schedule tables with foreign keys and date-focused indexes, then measure transaction conflicts before changing database platforms. If cross-day contention drives the unresolved rate, I would move scheduling to a constraint optimizer with explicit time and status reporting.
+I would benchmark typical months and deliberately sparse eligibility graphs, then track generator runtime and unfilled demand as the team scales. The interface can render months progressively if the grid becomes a bottleneck. If simultaneous edits frequently conflict on a workspace object, I would move employees, coverage rules and schedules into relational tables with foreign keys and date-focused indexes, then measure transaction conflicts. If cross-day contention drives the unresolved rate, I would move scheduling to a constraint optimizer with explicit time and status reporting.
 
 ### 8. With one additional week, what would you improve first?
 

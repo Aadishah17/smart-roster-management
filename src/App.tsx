@@ -259,7 +259,7 @@ export default function App() {
         <div className="app-sidebar-bottom">
           <div className="sidebar-demo">
             <div className="sidebar-demo-heading"><Database size={17} /> Demo workspace</div>
-            <p>{centralHost ? 'Fictional teams and brands. Changes are saved to your shared database workspace.' : 'Fictional teams and brands. Changes are saved in this browser.'}</p>
+            <p>{centralHost ? 'Fictional teams and brands. Changes are saved to your shared workspace.' : 'Fictional teams and brands. Changes are saved in this browser.'}</p>
             <button type="button" onClick={() => setModal('demo')}>Demo scenarios <ArrowRight size={15} /></button>
           </div>
           {sharedAccess && <button type="button" className="side-link" onClick={() => { setCopied(false); setModal('share'); }}><Link2 size={17} /> Workspace edit link</button>}
@@ -345,7 +345,7 @@ export default function App() {
       )}
       {(modal === 'reset' || modal === 'undo') && (
         <AppDialog title={modal === 'reset' ? 'Reset demo data?' : 'Restore the pre-reset workspace?'} onClose={() => setModal(undefined)}>
-          <p>{modal === 'reset' ? 'This replaces this browser’s configuration and rosters with the original fictional dataset. You can undo the latest reset from the sidebar.' : 'This restores the configuration and rosters saved before the latest reset. Changes made since that reset will be replaced.'}</p>
+          <p>{modal === 'reset' ? 'This replaces the configuration and rosters in this workspace with the original fictional dataset. You can undo the latest reset from the sidebar.' : 'This restores the configuration and rosters saved before the latest reset. Changes made since that reset will be replaced.'}</p>
           {error && <div className="dialog-note" role="alert">{error}</div>}
           <div className="dialog-actions"><button type="button" className="button button-subtle" onClick={() => setModal(undefined)}>Cancel</button><button type="button" className="button button-primary" disabled={saving || !stored} onClick={() => { void reset(modal); }}>{modal === 'reset' ? 'Reset demo data' : 'Restore workspace'}</button></div>
         </AppDialog>
