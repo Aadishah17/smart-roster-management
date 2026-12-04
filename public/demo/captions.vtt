@@ -1,0 +1,141 @@
+WEBVTT
+
+1
+00:00:02.000 --> 00:00:08.515
+Shiftline is Aadi Shah's Smart Roster Management System for the Datastraw assessment.
+
+2
+00:00:08.515 --> 00:00:14.111
+This fictional workspace has thirty-two employees and twenty-five brands.
+
+3
+00:00:14.111 --> 00:00:18.174
+Let's generate the December twenty twenty-six roster.
+
+4
+00:00:18.174 --> 00:00:23.693
+Shiftline calculates what each process needs and checks who can fill it.
+
+5
+00:00:23.693 --> 00:00:27.602
+Here, every required process day passes validation.
+
+6
+00:00:32.000 --> 00:00:41.171
+The company schedule shows dates across the whole team, with a legend for work, weekly offs, holidays, leave and comp-offs.
+
+7
+00:00:41.171 --> 00:00:45.719
+The pod view narrows the schedule to one lead and their team.
+
+8
+00:00:45.719 --> 00:00:58.991
+The process view switches the question: how many people are covering Customer Support across different brands? The filter keeps us focused on the responsibility we want to check.
+
+9
+00:01:01.000 --> 00:01:05.091
+Fable and Fern has two calendars in the same brand.
+
+10
+00:01:05.091 --> 00:01:09.585
+Find December eighteenth, the fictional service holiday.
+
+11
+00:01:09.585 --> 00:01:15.683
+Customer Support still needs one qualified person because it runs every day.
+
+12
+00:01:15.683 --> 00:01:19.935
+Abandoned Cart Conversions closes on public holidays.
+
+13
+00:01:19.935 --> 00:01:25.471
+For comparison, Paper Harbor Customer Support also closes on Sundays.
+
+14
+00:01:25.471 --> 00:01:28.921
+The employee's time off is a separate rule.
+
+15
+00:01:32.000 --> 00:01:36.577
+Now record approved leave for Meera Iyer on December eighth.
+
+16
+00:01:36.577 --> 00:01:40.927
+She is Fable and Fern's primary owner for both processes.
+
+17
+00:01:40.927 --> 00:01:45.199
+Saving this leave immediately rechecks both assignments.
+
+18
+00:01:45.199 --> 00:01:49.243
+Each process drops from one qualified person to zero.
+
+19
+00:01:49.243 --> 00:01:57.331
+The roster explains the mandatory leave and identifies Avni Thakur as a backup with capacity on that date.
+
+20
+00:02:04.000 --> 00:02:05.643
+Repair just this date.
+
+21
+00:02:05.643 --> 00:02:11.095
+Avni can take both compatible responsibilities within her daily capacity.
+
+22
+00:02:11.095 --> 00:02:17.593
+Coverage returns to one out of one for both processes, and mandatory checks pass again.
+
+23
+00:02:17.593 --> 00:02:25.287
+The repair leaves dates elsewhere in the month intact and keeps intentionally locked manual selections.
+
+24
+00:02:29.000 --> 00:02:33.740
+At Forma and Field, several people share responsibilities.
+
+25
+00:02:33.740 --> 00:02:40.687
+Mark Priya Menon on approved leave on Thursday, December tenth, and repair that date.
+
+26
+00:02:40.687 --> 00:02:42.894
+Shreya can cover Retention.
+
+27
+00:02:42.894 --> 00:02:46.163
+Customer Support still needs two people.
+
+28
+00:02:46.163 --> 00:02:54.418
+Rohan is the only eligible person available for that process, so one out of two is a proven shortage.
+
+29
+00:02:54.418 --> 00:02:56.461
+Publishing stays blocked.
+
+30
+00:03:01.000 --> 00:03:07.770
+To close the demonstration, remove only the fictional Priya leave entry in Configuration.
+
+31
+00:03:07.770 --> 00:03:10.128
+Repair the affected date again.
+
+32
+00:03:10.128 --> 00:03:17.126
+With two eligible workers restored, the mandatory checks pass and December can be published.
+
+33
+00:03:17.126 --> 00:03:22.299
+A manager owns the availability entries and the decision to publish.
+
+34
+00:03:22.299 --> 00:03:26.559
+Shiftline performs the scheduling and validation checks.
+
+35
+00:03:27.000 --> 00:03:35.501
+The source and approach note explain the capacity model, the conflict proof, and the trade-offs behind the planner.

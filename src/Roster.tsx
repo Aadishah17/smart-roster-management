@@ -37,7 +37,7 @@ const statuses = {
   leave: { text: 'L', label: 'Approved leave', style: 'leave' },
   'comp-off': { text: 'CO', label: 'Approved comp-off', style: 'comp-off' },
   unavailable: { text: 'U', label: 'Unavailable', style: 'unavailable' },
-  free: { text: 'Av', label: 'Available, no assignment', style: 'unassigned' },
+  free: { text: '—', label: 'Unassigned', style: 'unassigned' },
   covered: { text: '1/1', label: 'Covered', style: 'covered' },
   gap: { text: '0/1', label: 'Coverage gap', style: 'gap' },
   closed: { text: '—', label: 'No coverage required', style: 'closed' },
@@ -173,7 +173,7 @@ function EventEditor({ date, employee, existing, onClose, onSave }: { date: stri
   }
 
   return (
-    <Dialog title="Record unavailability" onClose={onClose} onSubmit={submit}>
+    <Dialog title={existing ? 'Edit unavailability' : 'Record unavailability'} onClose={onClose} onSubmit={submit}>
       <p>{employee.name} / {dateText(date)}</p>
       <label className="roster-form-field">Reason<select name="kind" defaultValue={existing?.kind ?? 'leave'}>{eventOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
       <label className="roster-form-field">Note <input name="note" defaultValue={existing?.note} maxLength={160} placeholder="Optional detail" /></label>
@@ -212,6 +212,7 @@ export default function Roster({ model, roster, validation, onManualChange, onCl
   const visibleConflicts = issueScope === 'date' && current ? conflicts.filter((issue) => issue.date === current.date) : conflicts;
   const selectedEmployeeStatus = current && selectedEmployee && activeRoster ? employeeDayStatus(model, activeRoster, selectedEmployee, current.date) : undefined;
   const selectedEmployeeEntries = activeRoster && current && selectedEmployee ? activeRoster.assignments.filter((assignment) => assignment.date === current.date && assignment.employeeId === selectedEmployee.id) : [];
+  const selectedEmployeeEvent = current && selectedEmployee ? model.events.find((event) => event.employeeId === selectedEmployee.id && event.date === current.date) : undefined;
   const filterValues = view === 'brands' ? model.brands : view === 'processes' ? model.processes : view === 'employees' ? model.employees : model.pods;
   const filterName = view === 'brands' ? 'brand' : view === 'processes' ? 'process' : view === 'employees' ? 'employee' : 'pod';
   const showsCoverage = view === 'brands' || view === 'processes';
@@ -266,7 +267,7 @@ export default function Roster({ model, roster, validation, onManualChange, onCl
       }
     } else if (employee && activeRoster) kind = employeeDayStatus(model, activeRoster, employee, date);
     const isManual = row.kind === 'rule' && manualKeys.has(keyFor(date, row.id));
-    const label = `${row.title}, ${dateText(date)}, ${statuses[kind].label}${cellLabel}${isManual ? ', manual edit' : ''}`;
+    const label = `${row.title}, ${dateText(date)}, ${statuses[kind].label}${cellLabel}${isManual ? ', manual edit' : ''} (${cellText ?? statuses[kind].text})`;
     return (
       <td key={date} data-weekend={weekday(date) === 0 || weekday(date) === 6}>
         <button type="button" className="roster-cell" aria-label={label} title={label} aria-controls="roster-review-content"
@@ -402,10 +403,12 @@ export default function Roster({ model, roster, validation, onManualChange, onCl
                 {selectedEmployee && <>
                   <h3>{selectedEmployee.name}</h3>
                   {selectedEmployeeStatus && <div><Chip kind={selectedEmployeeStatus} /> {statuses[selectedEmployeeStatus].label}</div>}
+                  {selectedEmployeeStatus === 'weekly-off' && <p>{selectedEmployee.hardOff.includes(weekday(current.date)) ? 'Mandatory weekly off' : 'Preferred weekly off'}</p>}
+                  {selectedEmployeeStatus === 'working' && selectedEmployee.preferredOff.includes(weekday(current.date)) && <p>Scheduled on a preferred day off.</p>}
                   <h4>Counted assignments</h4>
                   {selectedEmployeeEntries.length > 0 ? <ul>{selectedEmployeeEntries.map((assignment) => <li key={assignment.ruleId}>{ruleNames.get(assignment.ruleId) ?? assignment.ruleId}</li>)}</ul> : <p>No counted assignments for this day.</p>}
-                  {model.events.find((event) => event.employeeId === selectedEmployee.id && event.date === current.date)?.note && <p>{model.events.find((event) => event.employeeId === selectedEmployee.id && event.date === current.date)?.note}</p>}
-                  <button type="button" className="roster-action" onClick={() => setEditor({ date: current.date, employee: selectedEmployee })}>Record unavailability</button>
+                  {selectedEmployeeEvent?.note && <p>{selectedEmployeeEvent.note}</p>}
+                  <button type="button" className="roster-action" onClick={() => setEditor({ date: current.date, employee: selectedEmployee })}>{selectedEmployeeEvent ? 'Edit unavailability' : 'Record unavailability'}</button>
                 </>}
                 {selectedRule && <>
                   <h3>{ruleNames.get(selectedRule.id)}</h3>

@@ -8,7 +8,7 @@ export interface Workspace {
   rosters: Record<string, Roster>;
 }
 
-interface StoredWorkspace {
+export interface StoredWorkspace {
   revision: number;
   workspace: Workspace;
   backup?: Workspace;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  ArrowRight, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, CircleHelp,
+  ArrowRight, CalendarDays, CalendarRange, Check, ChevronLeft, ChevronRight, CircleHelp, Link2,
   ClipboardCheck, Clock3, Database, LayoutGrid, ListRestart, RefreshCw, Settings2, ShieldAlert,
   UsersRound, X,
 } from 'lucide-react';
@@ -13,11 +13,13 @@ import { generateRoster, repairRoster, validateRoster } from './domain/scheduler
 import { demoMonth, demoScenarios } from './domain/seed';
 import { freshWorkspace, openWorkspace, readWorkspace, writeWorkspace } from './workspace';
 import type { Workspace } from './workspace';
+import { createSharedAccess, readSharedWorkspace, writeSharedWorkspace } from './sharedWorkspace';
 
 type StoredWorkspace = Awaited<ReturnType<typeof readWorkspace>>;
 type SaveMode = 'edit' | 'reset' | 'undo';
 type Page = 'roster' | 'configuration';
-type Modal = 'demo' | 'reset' | 'undo' | 'guide';
+type Modal = 'demo' | 'reset' | 'undo' | 'guide' | 'share';
+const centralHost = import.meta.env.MODE === 'central';
 
 function otherAssignments(workspace: Workspace, month: string) {
   return Object.values(workspace.rosters).filter((record) => record.month !== month).flatMap((record) => record.assignments);
@@ -70,6 +72,9 @@ export default function App() {
   const [error, setError] = useState('');
   const [storageWarning, setStorageWarning] = useState('');
   const [saving, setSaving] = useState(false);
+  const [sharedAccess, setSharedAccess] = useState<ReturnType<typeof createSharedAccess>>();
+  const [initialError, setInitialError] = useState(false);
+  const [copied, setCopied] = useState(false);
   const database = useRef<IDBDatabase>(null);
   const saveLock = useRef(false);
 
@@ -77,11 +82,24 @@ export default function App() {
     let disposed = false;
     async function load() {
       try {
+        if (centralHost) {
+          const access = createSharedAccess();
+          const result = await readSharedWorkspace(access.key);
+          if (!disposed) { setSharedAccess(access); setStored(result); }
+          return;
+        }
         const connection = await openWorkspace();
         database.current = connection;
         const result = await readWorkspace(connection);
         if (!disposed) setStored(result);
-      } catch {
+      } catch (cause) {
+        if (centralHost) {
+          if (!disposed) {
+            setInitialError(true);
+            setError(cause instanceof Error ? cause.message : 'The shared database could not be reached.');
+          }
+          return;
+        }
         database.current?.close();
         database.current = null;
         if (!disposed) {
@@ -110,7 +128,7 @@ export default function App() {
     setError('');
     try {
       const inMemoryBackup = mode === 'reset' ? stored.workspace : mode === 'edit' ? stored.backup : undefined;
-      const updated = database.current
+      const updated = sharedAccess ? await writeSharedWorkspace(sharedAccess.key, stored, next, mode) : database.current
         ? await writeWorkspace(database.current, stored, next, mode)
         : { workspace: next, revision: stored.revision + 1, backup: inMemoryBackup };
       setStored(updated);
@@ -241,9 +259,10 @@ export default function App() {
         <div className="app-sidebar-bottom">
           <div className="sidebar-demo">
             <div className="sidebar-demo-heading"><Database size={17} /> Demo workspace</div>
-            <p>Fictional teams and brands. Changes are saved in this browser.</p>
+            <p>{centralHost ? 'Fictional teams and brands. Changes are saved to your shared database workspace.' : 'Fictional teams and brands. Changes are saved in this browser.'}</p>
             <button type="button" onClick={() => setModal('demo')}>Demo scenarios <ArrowRight size={15} /></button>
           </div>
+          {sharedAccess && <button type="button" className="side-link" onClick={() => { setCopied(false); setModal('share'); }}><Link2 size={17} /> Workspace edit link</button>}
           <button className="side-link" type="button" onClick={() => setModal('reset')}><ListRestart size={17} /> Reset demo data</button>
           {stored?.backup && <button className="side-link" type="button" onClick={() => setModal('undo')}><RefreshCw size={17} /> Undo demo reset</button>}
         </div>
@@ -258,7 +277,7 @@ export default function App() {
         <div className="app-content">
           {storageWarning && <div className="app-feedback app-feedback-error" role="status">{storageWarning}</div>}
           {error && <div className="app-feedback app-feedback-error" role="alert"><ShieldAlert size={17} /> {error}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button></div>}
-          {!model ? <p className="app-loading" role="status">Opening the demo workspace…</p> : page === 'configuration' ? (
+          {!model ? (initialError ? <button className="button button-primary" type="button" onClick={() => window.location.reload()}>Retry opening workspace</button> : <p className="app-loading" role="status">Opening the demo workspace…</p>) : page === 'configuration' ? (
             <>
               <div className="app-heading">
                 <div><h1>Configuration</h1><p>Manage the people, client rules and approved availability behind your roster.</p></div>
@@ -287,7 +306,7 @@ export default function App() {
                 {mandatory > 0 && <span id="publish-help" className="publish-help">Resolve {mandatory} mandatory {mandatory === 1 ? 'issue' : 'issues'} before publishing.</span>}
               </div>
 
-              <div className="app-metrics" aria-label="Roster summary">
+              <div className="app-metrics" role="group" aria-label="Roster summary">
                 <div className="metric-card"><span className="metric-icon"><UsersRound size={18} /></span><div><p>Team members</p><strong>{roster ? `${working.size} / ${model.employees.length}` : model.employees.length}</strong><small>{roster ? 'Assigned at least one day' : `Across ${model.pods.length} operational pods`}</small></div></div>
                 <div className="metric-card"><span className="metric-icon"><ClipboardCheck size={18} /></span><div><p>Coverage</p><strong>{roster ? `${requiredRows.length ? Math.round(100 * coveredRows / requiredRows.length) : 100}%` : '—'}</strong><small>{roster ? `${coveredRows.toLocaleString()} of ${requiredRows.length.toLocaleString()} required process-days` : 'Calculated after generation'}</small></div></div>
                 <div className={`metric-card${gaps ? ' metric-alert' : ''}`}><span className="metric-icon"><ShieldAlert size={18} /></span><div><p>Coverage gaps</p><strong>{roster ? gaps : '—'}</strong><small>{roster ? `${mandatory} mandatory ${mandatory === 1 ? 'issue' : 'issues'} in total` : 'Checked before publishing'}</small></div></div>
@@ -301,6 +320,16 @@ export default function App() {
         </div>
       </main>
 
+      {modal === 'share' && sharedAccess && (
+        <AppDialog title="Workspace edit link" onClose={() => setModal(undefined)}>
+          <p>Anyone with this private link can view and edit this workspace. Use it to open the same roster on another device or share it with another manager.</p>
+          <label className="shared-link-field">Private edit link <input className="field" readOnly value={sharedAccess.link} onFocus={(event) => event.target.select()} /></label>
+          <button type="button" className="button button-primary" onClick={async () => {
+            try { await navigator.clipboard.writeText(sharedAccess.link); setCopied(true); }
+            catch { document.querySelector<HTMLInputElement>('.shared-link-field input')?.select(); }
+          }}>{copied ? 'Copied edit link' : 'Copy private link'}</button>
+        </AppDialog>
+      )}
       {modal === 'demo' && (
         <AppDialog title="Demo scenarios" onClose={() => setModal(undefined)}>
           <p>Use the original December 2026 dataset to try an absence after generation.</p>

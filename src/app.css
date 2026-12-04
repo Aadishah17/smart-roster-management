@@ -103,6 +103,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .demo-scenario h3 { font-size: .93rem; margin: 0 0 5px; }
 .demo-scenario p { font-size: .83rem; margin: 0 0 7px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+.shared-link-field { display: grid; gap: 5px; margin-bottom: 14px; font-size: .85rem; font-weight: 700; }
 .guide-list { margin: 0; }
 .guide-list > div { padding: 11px 0; border-top: 1px solid var(--line); }
 .guide-list dt { font-weight: 770; margin-bottom: 4px; }
