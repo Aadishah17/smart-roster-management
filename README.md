@@ -2,22 +2,26 @@
 
 Shiftline helps an operations manager plan a month of coverage for customer support, abandoned cart conversions, retention, and non-delivery report management across multiple D2C brands. Built by Aadi Shah for the Datastraw Tech Internship Assessment.
 
-[Open the demonstration workspace](https://aadishah17.github.io/smart-roster-management/)
+[Open the shared roster application](https://shiftline-roster-aadi.web.app/) · [Watch the 3-minute 38-second walkthrough](https://aadishah17.github.io/smart-roster-management/demo/) · [Open the browser-local edition](https://aadishah17.github.io/smart-roster-management/)
+
+Choose **Generate roster** for December 2026 to start. The shared application opens a separate fictional workspace for each evaluator. To collaborate across devices, choose **Workspace edit link** and send that private link to the other manager. Anyone with the private link can edit that workspace.
 
 ## Run locally
 
-Install Node.js 22.12 or later and npm, then run the following commands. [Node.js downloads](https://nodejs.org/)
+Install Node.js 22.13 or later and npm for the local server and all tests, then run the following commands. [Node.js downloads](https://nodejs.org/)
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Run `npm test` for the scheduler and validation tests and `npm run build` for the production bundle. Run `npm run preview` to serve that bundle locally. The demo does not require credentials, a `.env` file, or an external API.
+Open the URL printed by Vite. Run `npm test` for the scheduling, validation and shared-storage API tests. Run `npm run build` for the static production bundle and `npm run preview` to serve it locally. The browser-local demo starts with fictional data and requires no credentials or `.env` file.
 
 ### Deploy
 
 The repository includes a GitHub Actions workflow that runs the tests, checks dependencies and publishes `dist` to GitHub Pages. In a fork, set **Settings → Pages → Source** to **GitHub Actions** and run **Verify and deploy roster**. To use Vercel, import the repository with the Vite preset, build with `npm run build` and serve `dist`. A clean browser profile opens a fresh fictional workspace.
+
+For a shared deployment, run `npm run build:shared`. Deploy `dist/server/index.js` as a Worker with a Cloudflare D1 binding named `DB`, using the migration in [`drizzle/0000_workspaces.sql`](drizzle/0000_workspaces.sql). The bundled Worker serves application assets and the storage API from the same origin. Use `npm run preview:shared` after the shared build to preview it locally with a file-backed SQLite database. This preview uses Node.js 22.13 or later for `node:sqlite` and lets multiple browser profiles open the same roster by private edit link.
 
 ## Try the demonstration
 
@@ -33,7 +37,9 @@ See the [demo script](docs/DEMO-SCRIPT.md) for the complete walkthrough, the [ap
 
 ## Architecture and configuration
 
-React and TypeScript implement the workspace and forms. A framework-independent TypeScript scheduling module derives coverage requirements, places eligible staff, and exposes validation to the roster and publication controls. All views use one versioned IndexedDB workspace. Rosters and configuration survive reloads in the same browser profile and origin. Restoring the demo atomically saves the previous workspace as a one-step backup and replaces the active workspace with the sample data. A revision check prevents stale tabs from silently overwriting saves. A shared, multi-user central database is a future production upgrade.
+React and TypeScript implement the workspace and forms. A framework-independent TypeScript module generates assignments and validates them for the roster and publication controls. The static edition uses one versioned IndexedDB workspace per browser profile and origin. The shared edition uses one D1/SQLite workspace record containing the versioned model and rosters. A manager can use the same private edit link across browsers. Anyone holding the link has access to that workspace.
+
+Each edition performs revision checks to reject stale writes. Restoring the demo atomically saves the previous workspace as a one-step backup and replaces the active workspace with the sample data. The shared API validates the payload and checks published rosters against the same mandatory rules before saving.
 
 ```mermaid
 erDiagram
@@ -82,16 +88,16 @@ A coverage finding shows the date, brand, process, required staffing, valid staf
 
 ### 6. Which parts did you automate, and which did you leave under human control? Why?
 
-The app calculates dated demand, proposes assignments, revalidates edits and offers repair. Managers own the source rules, approved events, eligibility decisions, manual schedule choices and publication. Saved manual choices also lock empty positions until the manager edits them again. Configuration changes put existing rosters back into draft for review.
+The app calculates dated demand, proposes assignments, revalidates edits and offers repair. Managers own the source rules, approved events, eligibility decisions, manual schedule choices and publication. Saved manual choices can intentionally lock empty positions. Managers can use **Use automatic scheduling** to release a manual choice on that date and process. Configuration changes put existing rosters back into draft for review.
 
 ### 7. If the team and brand count doubled, what would you change?
 
-I would benchmark typical months and deliberately sparse eligibility graphs, then track generator runtime and unfilled demand as the team scales. The interface can render months progressively if the roster grid becomes a bottleneck. For cross-device coordination I would back the same entities with PostgreSQL, adding foreign keys, uniqueness constraints, date-focused indices, role-based authorization, and revision checks for edits. If cross-day contention drives the unresolved rate, I would move the solve to a constraint optimizer with explicit time and status reporting.
+I would benchmark typical months and deliberately sparse eligibility graphs, then track generator runtime and unfilled demand as the team scales. The interface can render months progressively if the grid becomes a bottleneck. If workspace-wide writes become a source of contention, I would normalize the D1 workspace into employee, rule and schedule tables with foreign keys and date-focused indexes, then measure transaction conflicts before changing database platforms. If cross-day contention drives the unresolved rate, I would move scheduling to a constraint optimizer with explicit time and status reporting.
 
 ### 8. With one additional week, what would you improve first?
 
-I would add a shared, authenticated roster store with versioned changes and actor history. I would then pilot the planner with an operations manager to exercise leave approvals, manual locks and publication across several month boundaries. That would expose the next scheduling priorities using real operating patterns.
+I would add named manager accounts, per-role authorization, revocable invitations, and an audit history for approvals and publications. I would then pilot the planner with an operations manager to exercise leave approvals, manual locks and publication across several month boundaries.
 
 ## Scope limits
 
-The model covers whole dates using configured estimates of compatible workload. Precise intra-day shift times, overnight transitions and time-zone conversions would require a different time model. Multiple evaluators get independent fictional copies, and clearing site data removes the local copy. The generator is designed to return explainable assignments and shortage findings within bounded work. Only findings supported by the availability bound establish an impossibility.
+The model covers whole dates using configured estimates of compatible workload. Precise intra-day shift times, overnight transitions and time-zone conversions would require a different time model. Clearing site data removes the static edition's local copy. The shared edition provides workspace access through the private edit link. Named accounts, audit history and automatic synchronization between open tabs are beyond the assessment scope. The generator gives up after bounded work. A confirmed impossibility requires evidence from the availability bound.
