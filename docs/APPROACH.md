@@ -1,0 +1,27 @@
+# Approach note
+
+**Aadi Shah · Datastraw Tech Internship Assessment**
+
+The system models coverage as a requirement for a particular brand, process and date. An employee assignment contributes one valid headcount to that requirement only when the employee is eligible, available and within their daily workload and weekly working limits. This matters for brands that rely on one owner and also for shared brands where two people on the team may have different skills.
+
+## From requirements to a roster
+
+1. Build the month's calendar. A brand–process row defines its calendar and base staffing. On open days a date-specific minimum can override a weekday minimum, and a weekday minimum can override the base. The employee's calendar separately contains approved leave, comp-offs, recurring hard days off and any holiday or weekly limit.
+2. Generate assignments deterministically. For each date, group requirements that share eligible employees, then try the least-flexible requirements first. A search of up to 5,000 nodes per group seeks the greatest headcount filled. Candidate ordering favors an incumbent assignment during repair, then protected preferences, then primary over backup. Compatible responsibilities consume capacity units. An exclusive responsibility takes the person's full availability for that day.
+3. Validate the result from the assignment rows. Recompute staffing demand, ignore invalid rows for coverage, and report the resulting shortages separately from preference findings. The validator also checks manual edits and prevents publication with open mandatory findings.
+4. Explain and repair. Show staffing required and covered, identify relevant employees and blockers, and consider only eligible backups. Where the count of individually available eligible people is below the minimum, that shortfall is proven. Other gaps are reported as unresolved. Repair leaves unaffected dates alone, keeps manual staffing choices on changed dates, and prioritizes existing legal assignments when filling open positions. Manual choices can intentionally leave a position empty. Validation keeps any resulting conflict visible.
+
+## Decisions and trade-offs
+
+- **Day-level scheduling** makes the rules and explanations easy to check. Capacity units represent compatible workloads without implying an intra-day schedule. Work needing time-of-day guarantees would require shifts or time slots.
+- **Separate eligibility and coverage** models primary ownership and backup credentials without treating all pod members as substitutes. A person serving two compatible processes supplies separate coverage while using a shared daily capacity budget.
+- **Validate from current inputs** lets an approved leave entry reveal every affected row immediately. A published roster is a status in the demo workspace, and changes that affect its validity need manager review.
+- **Static deployment with IndexedDB persistence** makes the public demo immediately usable and keeps edits in the evaluator's browser profile. Restoring the fictional data replaces the workspace and saves a backup in one transaction. Shared operational use would require authenticated access to a central database, server-side revision controls, immutable publication snapshots and audit history.
+
+## Assessment deployment assumptions
+
+One developer owns the public fictional workspace, uses on-demand deployments, and targets $0 in incremental monthly cloud spending. Desktop broadband is the primary environment for the monthly grid. The interface also supports mobile access. Aadi Shah owns the repository and the WCAG 2.2 AA design target.
+
+Design targets are a 75th-percentile LCP of 2 seconds or less, INP of 200 milliseconds or less, CLS of 0.1 or less, up to 150 KiB of gzip-compressed JavaScript, and Lighthouse scores of at least 95 for accessibility and 90 for performance. These are targets for verification. User actions use the browser scheduler and store, so API latency and an uptime service guarantee are outside the demo's measurement scope.
+
+My first production improvement would be a shared, authenticated data store with per-workspace authorization and a change log. I would then benchmark the scheduling engine against larger datasets and use a solver with explicit feasible, infeasible and time-limit outcomes if cross-day cases regularly remain unresolved.
