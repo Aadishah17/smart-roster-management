@@ -1,5 +1,5 @@
 import { build } from 'vite';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 // Sites accepts a single Worker module. Embed the compiled client so its routes and
