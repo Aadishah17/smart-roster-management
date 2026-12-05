@@ -1,0 +1,9 @@
+.plan-comparison label { display: grid; gap: .4rem; margin: .8rem 0; font-weight: 650; }
+.plan-comparison select { width: 100%; min-height: 42px; padding: .5rem; border: 1px solid #b8c9c1; border-radius: 6px; background: var(--surface); color: var(--ink); }
+.plan-comparison table { width: 100%; border-collapse: collapse; font-size: .875rem; margin-bottom: 1rem; }
+.plan-comparison caption { text-align: left; font-weight: 750; padding: .4rem 0; }
+.plan-comparison th, .plan-comparison td { padding: .45rem; border-bottom: 1px solid #dae3dd; text-align: right; }
+.plan-comparison th:first-child { text-align: left; }
+.plan-comparison tbody th { font-weight: 500; }
+.plan-differences { margin: .75rem 0; padding: 0; list-style: none; max-height: 14rem; overflow: auto; }
+.plan-differences li { display: grid; gap: .2rem; padding: .5rem 0; border-bottom: 1px solid #dae3dd; font-size: .85rem; }

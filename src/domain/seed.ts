@@ -66,7 +66,7 @@ function person(name: string, podId: string, options: Partial<Omit<Employee, 'id
 export const demoScenarios = [
   {
     label: 'Single-primary leave',
-    description: 'Approve Meera Iyer’s leave on December 8. Fable & Fern loses Customer Support and Abandoned Cart Conversions. Avni Thakur is eligible to cover both.',
+    description: 'Approve Meera Iyer’s leave on December 8. Shiftline automatically assigns Avni Thakur to cover both Fable & Fern processes.',
     date: '2026-12-08',
     employeeId: employeeId('Meera Iyer'),
   },

@@ -1,141 +1,169 @@
 WEBVTT
 
-1
-00:00:02.000 --> 00:00:08.515
-Shiftline is Aadi Shah's Smart Roster Management System for the Datastraw assessment.
+00:00:00.315 --> 00:00:03.898
+Shiftline plans monthly staffing for customer operations teams.
 
-2
-00:00:08.515 --> 00:00:14.111
-This fictional workspace has thirty-two employees and twenty-five brands.
+00:00:03.898 --> 00:00:08.220
+In this sample, thirty-two people across five pods cover twenty-five brands.
 
-3
-00:00:14.111 --> 00:00:18.174
-Let's generate the December twenty twenty-six roster.
+00:00:08.851 --> 00:00:11.132
+I select December and generate the roster.
 
-4
-00:00:18.174 --> 00:00:23.693
-Shiftline calculates what each process needs and checks who can fill it.
+00:00:11.132 --> 00:00:17.105
+The scheduler checks each brand and process on every date, then assigns eligible people within their capacity.
 
-5
-00:00:23.693 --> 00:00:27.602
-Here, every required process day passes validation.
+00:00:17.736 --> 00:00:20.367
+Coverage reaches one hundred percent this month.
 
-6
-00:00:32.000 --> 00:00:41.171
-The company schedule shows dates across the whole team, with a legend for work, weekly offs, holidays, leave and comp-offs.
+00:00:20.367 --> 00:00:24.424
+A separate validator checks what the generated assignments actually cover.
 
-7
-00:00:41.171 --> 00:00:45.719
-The pod view narrows the schedule to one lead and their team.
+00:00:24.424 --> 00:00:26.781
+Mandatory findings would block publication.
 
-8
-00:00:45.719 --> 00:00:58.991
-The process view switches the question: how many people are covering Customer Support across different brands? The filter keeps us focused on the responsibility we want to check.
+00:00:27.412 --> 00:00:32.494
+The pod view lets a lead inspect the working days, weekly offs and leave entries for their team.
 
-9
-00:01:01.000 --> 00:01:05.091
-Fable and Fern has two calendars in the same brand.
+00:00:33.125 --> 00:00:36.393
+A brand can use different calendars for different processes.
 
-10
-00:01:05.091 --> 00:01:09.585
-Find December eighteenth, the fictional service holiday.
+00:00:36.393 --> 00:00:40.206
+At Fable and Fern, December eighteenth is a configured public holiday.
 
-11
-00:01:09.585 --> 00:01:15.683
-Customer Support still needs one qualified person because it runs every day.
+00:00:40.837 --> 00:00:42.583
+Customer Support runs every day.
 
-12
-00:01:15.683 --> 00:01:19.935
+00:00:42.583 --> 00:00:47.113
+Its coverage cell shows one required position and the person who fills it that day.
+
+00:00:47.744 --> 00:00:50.642
 Abandoned Cart Conversions closes on public holidays.
 
-13
-00:01:19.935 --> 00:01:25.471
-For comparison, Paper Harbor Customer Support also closes on Sundays.
+00:00:50.642 --> 00:00:55.234
+That cell needs no one, even though the Support team is working for the same client.
 
-14
-00:01:25.471 --> 00:01:28.921
-The employee's time off is a separate rule.
+00:00:55.865 --> 00:01:02.472
+Before making changes, I can compare the current roster with an alternative that balances weekly rest across eligible employees.
 
-15
-00:01:32.000 --> 00:01:36.577
-Now record approved leave for Meera Iyer on December eighth.
+00:01:03.103 --> 00:01:07.396
+The comparison shows staffing gaps, preferences and weekend work for each plan.
 
-16
-00:01:36.577 --> 00:01:40.927
-She is Fable and Fern's primary owner for both processes.
+00:01:07.396 --> 00:01:12.233
+I can inspect individual assignment changes before deciding whether to apply a new draft.
 
-17
-00:01:40.927 --> 00:01:45.199
-Saving this leave immediately rechecks both assignments.
+00:01:12.864 --> 00:01:14.969
+Consider a change after generation.
 
-18
-00:01:45.199 --> 00:01:49.243
-Each process drops from one qualified person to zero.
+00:01:14.969 --> 00:01:18.939
+Meera Iyer is the primary owner for both Fable and Fern processes.
 
-19
-00:01:49.243 --> 00:01:57.331
-The roster explains the mandatory leave and identifies Avni Thakur as a backup with capacity on that date.
+00:01:18.939 --> 00:01:20.984
+Here is her schedule for December.
 
-20
-00:02:04.000 --> 00:02:05.643
-Repair just this date.
+00:01:21.614 --> 00:01:23.976
+I record approved leave for December eighth.
 
-21
-00:02:05.643 --> 00:02:11.095
-Avni can take both compatible responsibilities within her daily capacity.
+00:01:23.976 --> 00:01:29.075
+This is a mandatory availability constraint, so her assignments need to be checked immediately.
 
-22
-00:02:11.095 --> 00:02:17.593
-Coverage returns to one out of one for both processes, and mandatory checks pass again.
+00:01:29.706 --> 00:01:32.492
+Saving the leave triggers automatic regeneration.
 
-23
-00:02:17.593 --> 00:02:25.287
-The repair leaves dates elsewhere in the month intact and keeps intentionally locked manual selections.
+00:01:32.492 --> 00:01:34.254
+There is no second repair step.
 
-24
-00:02:29.000 --> 00:02:33.740
-At Forma and Field, several people share responsibilities.
+00:01:34.254 --> 00:01:37.097
+The manager can inspect the resulting assignments.
 
-25
-00:02:33.740 --> 00:02:40.687
-Mark Priya Menon on approved leave on Thursday, December tenth, and repair that date.
+00:01:37.727 --> 00:01:40.569
+On the eighth, Avni Thakur is now covering Support.
 
-26
-00:02:40.687 --> 00:02:42.894
-Shreya can cover Retention.
+00:01:40.569 --> 00:01:43.801
+She is an eligible backup with room in her daily capacity.
 
-27
-00:02:42.894 --> 00:02:46.163
-Customer Support still needs two people.
+00:01:44.432 --> 00:01:46.999
+Avni can also cover Cart Conversions that day.
 
-28
-00:02:46.163 --> 00:02:54.418
-Rohan is the only eligible person available for that process, so one out of two is a proven shortage.
+00:01:46.999 --> 00:01:50.236
+Both processes remain staffed while Meera takes her leave.
 
-29
-00:02:54.418 --> 00:02:56.461
-Publishing stays blocked.
+00:01:50.867 --> 00:01:54.609
+Now watch what happens at a brand where several people share the work.
 
-30
-00:03:01.000 --> 00:03:07.770
-To close the demonstration, remove only the fictional Priya leave entry in Configuration.
+00:01:54.609 --> 00:01:57.763
+I record approved leave for Priya Menon at Forma and Field.
 
-31
-00:03:07.770 --> 00:03:10.128
-Repair the affected date again.
+00:01:58.394 --> 00:02:03.450
+After regeneration, Customer Support has one of two required people on December tenth.
 
-32
-00:03:10.128 --> 00:03:17.126
-With two eligible workers restored, the mandatory checks pass and December can be published.
+00:02:03.450 --> 00:02:04.978
+This is a proven shortage.
 
-33
-00:03:17.126 --> 00:03:22.299
-A manager owns the availability entries and the decision to publish.
+00:02:04.978 --> 00:02:08.976
+Moving work around cannot create another eligible, available person.
 
-34
-00:03:22.299 --> 00:03:26.559
-Shiftline performs the scheduling and validation checks.
+00:02:09.606 --> 00:02:12.868
+The conflict assistant accepts a question in ordinary language.
 
-35
-00:03:27.000 --> 00:03:35.501
-The source and approach note explain the capacity model, the conflict proof, and the trade-offs behind the planner.
+00:02:12.868 --> 00:02:18.200
+Its local classifier selects an explanation from the validator's evidence for this particular shortage.
+
+00:02:18.831 --> 00:02:21.155
+Rohan Das still covers one Support position.
+
+00:02:21.155 --> 00:02:27.230
+Each staffing count comes from eligible assignments; an employee on approved leave cannot count toward the minimum.
+
+00:02:27.861 --> 00:02:29.913
+Switch to Retention on the same date.
+
+00:02:29.913 --> 00:02:34.350
+Shreya Kapoor covers that process, so the staffing issue is specific to Support.
+
+00:02:34.981 --> 00:02:36.838
+The draft stays open for review.
+
+00:02:36.838 --> 00:02:40.728
+Operations cannot publish it with an unresolved mandatory shortage.
+
+00:02:41.359 --> 00:02:45.619
+For this demonstration I restore Priya's availability in Configuration.
+
+00:02:45.619 --> 00:02:50.179
+This area also lets a manager add brands, pods, processes and working rules.
+
+00:02:50.810 --> 00:02:54.353
+Removing the demo leave regenerates the affected schedule again.
+
+00:02:54.353 --> 00:02:56.678
+Now both Support positions can be covered.
+
+00:02:57.308 --> 00:02:59.985
+Clear coverage checks are one part of publication.
+
+00:02:59.985 --> 00:03:04.321
+Pod leads also review their teams' assignments and sign off on the current draft.
+
+00:03:04.951 --> 00:03:08.607
+Here, the browser-local demo lets me exercise each lead's approval.
+
+00:03:08.607 --> 00:03:11.825
+The shared deployment gives each lead a scoped review link.
+
+00:03:12.456 --> 00:03:15.799
+Once the pod approvals are in, operations can publish the month.
+
+00:03:15.799 --> 00:03:20.867
+A later change to the published roster returns it to review and appears in the notification feed.
+
+00:03:21.497 --> 00:03:24.762
+I change the published schedule by recording another absence.
+
+00:03:24.762 --> 00:03:28.936
+The change notice and draft status tell reviewers to inspect the updated plan.
+
+00:03:29.567 --> 00:03:33.539
+The monthly roster is also available as a CSV for spreadsheet review.
+
+00:03:33.539 --> 00:03:37.684
+The repository explains the scheduling rules, data model and trade-offs.

@@ -1,3 +1,5 @@
+import { reviewSnapshot } from './pod-review.js';
+import { applyWorkflow, WorkflowError, type WorkflowActor, type WorkflowAction } from '../src/workflow.js';
 import { calendarLabels, isMonth } from '../src/domain/model.js';
 import type { Model, Roster } from '../src/domain/model.js';
 import { validateRoster } from '../src/domain/scheduler.js';
@@ -164,10 +166,21 @@ function rosterShape(month: string, input: unknown): Roster {
 }
 
 function workspaceShape(input: unknown): Workspace {
-  requireValid(object(input, ['version', 'model', 'rosters']) && input.version === 1 && record(input.rosters)
+  requireValid(object(input, ['version', 'model', 'rosters'], ['workflow', 'workflowAction']) && input.version === 1 && record(input.rosters)
     && Object.keys(input.rosters).length <= 24, 'Invalid or oversized workspace.');
   const model = modelShape(input.model);
   const rosters = Object.fromEntries(Object.entries(input.rosters).map(([month, roster]) => [month, rosterShape(month, roster)]));
+  const action = input.workflowAction;
+  if (action !== undefined) {
+    requireValid(record(action) && id(action.podId) && (
+      (object(action, ['kind','podId','month']) && action.kind === 'approve' && typeof action.month === 'string' && isMonth(action.month))
+      || (object(action, ['kind','podId','digest']) && action.kind === 'invite' && typeof action.digest === 'string' && /^[a-f0-9]{64}$/.test(action.digest))
+    ), 'Invalid review action.');
+  }
+  return { version: 1, model, rosters, ...(action ? { workflowAction: action as WorkflowAction } : {}) };
+}
+
+function checkPublications({model,rosters}: Workspace) {
   const records = Object.values(rosters);
   for (const roster of records) {
     if (roster.status !== 'published') continue;
@@ -180,7 +193,6 @@ function workspaceShape(input: unknown): Workspace {
       throw new ApiError(422, `Resolve mandatory issues before publishing the ${roster.month} roster.`, 'publication-conflict');
     }
   }
-  return { version: 1, model, rosters };
 }
 
 async function cappedJson(request: Request): Promise<unknown> {
@@ -213,11 +225,17 @@ async function cappedJson(request: Request): Promise<unknown> {
   }
 }
 
-async function workspaceId(request: Request): Promise<string> {
+async function digest(value: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,'0')).join('');
+}
+async function credential(request: Request): Promise<{id: string; podId?: string; digest?: string}> {
+  const pod = /^Bearer pod\.([a-f0-9]{64})\.([a-zA-Z0-9][a-zA-Z0-9_-]{0,119})\.([a-f0-9]{64})$/.exec(request.headers.get('authorization') ?? '');
+  if (pod) return {id: pod[1]!, podId: pod[2]!, digest: await digest(pod[3]!)};
+
   const key = request.headers.get('authorization')?.match(authPattern)?.[1];
   if (!key) throw new ApiError(401, 'A valid private workspace key is required.');
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { id: await digest(key) };
 }
 
 function d1Workspaces(db: WorkerEnv['DB']): WorkspaceStore<number> {
@@ -251,12 +269,25 @@ function revisionConflict(): ApiError {
   return new ApiError(409, 'This workspace changed in another browser or tab. Reload to get the latest version.', 'revision-conflict');
 }
 
-async function editWorkspace<V extends string | number>(request: Request, store: WorkspaceStore<V>, id: string): Promise<Response> {
+async function editWorkspace<V extends string | number>(request: Request, store: WorkspaceStore<V>, id: string, actor: WorkflowActor,
+  current: Awaited<ReturnType<WorkspaceStore<V>['read']>>): Promise<Response> {
   const body = await cappedJson(request);
+  if (typeof actor === 'object') {
+    if (!current || !object(body, ['expectedRevision','approveMonth']) || !integer(body.expectedRevision,0,Number.MAX_SAFE_INTEGER - 1)
+      || typeof body.approveMonth !== 'string' || !isMonth(body.approveMonth)) {
+      throw new ApiError(403, 'This review link only accepts a month and revision for approval.');
+    }
+    if (current.snapshot.revision !== body.expectedRevision) throw revisionConflict();
+    const workspace = applyWorkflow(current.snapshot.workspace, {...current.snapshot.workspace, workflowAction: {
+      kind:'approve', month:body.approveMonth, podId:actor.podId,
+    }}, actor);
+    const next = {...current.snapshot, workspace, revision: current.snapshot.revision + 1};
+    if (!await store.write(id, current.version, next)) throw revisionConflict();
+    return json(reviewSnapshot(next,actor.podId));
+  }
   requireValid(object(body, ['expectedRevision', 'workspace', 'mode']) && integer(body.expectedRevision, 0, Number.MAX_SAFE_INTEGER - 1)
     && record(body.workspace) && (body.mode === 'edit' || body.mode === 'reset' || body.mode === 'undo'), 'Invalid save request.');
   const { expectedRevision, mode } = body;
-  const current = await store.read(id);
   if ((current?.snapshot.revision ?? 0) !== expectedRevision) throw revisionConflict();
   let backup = current?.snapshot.backup;
   let workspace: Workspace;
@@ -271,6 +302,14 @@ async function editWorkspace<V extends string | number>(request: Request, store:
     workspace = workspaceShape(body.workspace);
   }
 
+  const original = current?.snapshot.workspace ?? { version: 1, model: createDemoModel(), rosters: {} };
+  // Report safety findings before approval blockers for a new publication.
+  if (mode === 'edit') {
+    const newlyPublished = Object.values(workspace.rosters).some(r => r.status === 'published' && original.rosters[r.month]?.status !== 'published');
+    if (newlyPublished) checkPublications(workspace);
+  }
+  workspace = applyWorkflow(original, workspace, actor, mode);
+  checkPublications(workspace);
   const next = { revision: expectedRevision + 1, workspace, ...(backup && { backup }) };
   if (!await store.write(id, current?.version ?? null, next)) throw revisionConflict();
   return json(next);
@@ -290,11 +329,22 @@ export async function handleWorkspace<V extends string | number>(
     if (request.method === 'PUT' && crossSite && !(origin && origin === trustedOrigin)) {
       throw new ApiError(403, 'Open Shiftline directly to save changes.');
     }
-    const id = await workspaceId(request);
-    if (request.method === 'PUT') return await editWorkspace(request, store, id);
-    const current = await store.read(id);
+    const token = await credential(request);
+    const current = await store.read(token.id);
+    let actor: WorkflowActor = 'operations';
+    if (token.podId) {
+      const ws = current?.snapshot.workspace;
+      const lead = ws?.model.pods.find(p => p.id === token.podId)?.leadId;
+      if (!lead || !ws?.workflow?.grants.some(g => g.podId === token.podId && g.leadId === lead && g.digest === token.digest)) {
+        throw new ApiError(403, 'This review link has expired. Request a new link from operations.');
+      }
+      actor = {podId: token.podId};
+    }
+    if (request.method === 'PUT') return await editWorkspace(request, store, token.id, actor, current);
+    if (typeof actor === 'object' && current) return json(reviewSnapshot(current.snapshot, actor.podId));
     return json(current?.snapshot ?? { revision: 0 });
   } catch (error) {
+    if (error instanceof WorkflowError) return json({error: error.message}, error.status);
     if (error instanceof ApiError) {
       const headers = error.status === 401 ? { 'www-authenticate': 'Bearer' } : undefined;
       return json({ error: error.message, ...(error.code && { code: error.code }) }, error.status, headers);

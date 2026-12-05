@@ -152,7 +152,7 @@ describe('central workspaces', () => {
     expect(await (await read()).json()).toEqual({ revision: 0 });
   });
 
-  it('validates publication server-side and saves a real published month', async () => {
+  it('enforces scoped pod approvals, final operations publication and change notifications', async () => {
     const value = workspace();
     value.rosters[demoMonth] = { month: demoMonth, status: 'published', assignments: [] };
     const invalid = await put(0, value);
@@ -160,11 +160,55 @@ describe('central workspaces', () => {
     expect(await invalid.json()).toMatchObject({ code: 'publication-conflict' });
 
     value.rosters[demoMonth] = { ...generateRoster(value.model, demoMonth), status: 'published' };
-    expect((await put(0, value)).status).toBe(200);
-    value.model.events.push({ id: 'immediate', employeeId: 'employee-meera-iyer', date: `${demoMonth}-08`, kind: 'leave', note: '' });
-    expect((await put(1, value)).status).toBe(422);
-    expect((await (await read()).json() as Snapshot).revision).toBe(1);
+    const blocked = await put(0, value);
+    expect(blocked.status).toBe(422);
+    expect(await blocked.json()).toMatchObject({error:expect.stringContaining('approvals')});
     value.rosters[demoMonth].status = 'draft';
-    expect((await put(1, value)).status).toBe(200);
+    let snapshot = await (await put(0, value)).json() as Snapshot;
+    const hash = (s:string) => createHash('sha256').update(s).digest('hex');
+    const approve = (key:string, revision:number) => worker.fetch(new Request(route, {
+      method:'PUT', headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({approveMonth:demoMonth,expectedRevision:revision}),
+    }),env);
+    for (const [i,pod] of value.model.pods.entries()) {
+      const secret = (i + 1).toString().padStart(64,'0');
+      const token = ['pod',hash(keyA),pod.id,secret].join('.');
+      const action = {kind:'invite' as const,podId:pod.id,digest:hash(secret)};
+      const grant = await put(snapshot.revision,{...snapshot.workspace,workflowAction:action});
+      expect(grant.status).toBe(200);
+      snapshot = await grant.json() as Snapshot;
+      const scoped = await (await read(token)).json() as Snapshot;
+      expect(scoped.workspace.model.pods.map(p => p.id)).toEqual([pod.id]);
+      expect(scoped.workspace.model.employees.every(e => e.podId === pod.id)).toBe(true);
+      expect(scoped.workspace.model.events.every(e => e.note === '')).toBe(true);
+      expect(scoped.workspace.workflow?.grants).toEqual([]);
+      expect(scoped.backup).toBeUndefined();
+      expect((await put(snapshot.revision, snapshot.workspace, token)).status).toBe(403);
+      expect((await approve(token, snapshot.revision - 1)).status).toBe(409);
+      const approval = await approve(token,snapshot.revision);
+      expect(approval.status).toBe(200);
+      const approved = await approval.json() as Snapshot;
+      expect(approved.workspace.workflow?.approvals).toHaveLength(1);
+      expect(approved.workspace.workflow?.approvals[0]?.podId).toBe(pod.id);
+      snapshot = await (await read()).json() as Snapshot;
+    }
+    snapshot.workspace.rosters[demoMonth]!.status = 'published';
+    const published = await put(snapshot.revision,snapshot.workspace);
+    expect(published.status).toBe(200);
+    snapshot = await published.json() as Snapshot;
+    expect(snapshot.workspace.workflow?.notices[0]?.message).toMatch(/published/);
+    snapshot.workspace.model.brands[0]!.name = 'Renamed brand';
+    const edited = await put(snapshot.revision,snapshot.workspace);
+    expect(edited.status).toBe(200);
+    snapshot = await edited.json() as Snapshot;
+    expect(snapshot.workspace.rosters[demoMonth]?.status).toBe('draft');
+    expect(snapshot.workspace.workflow?.approvals).toHaveLength(0);
+    expect(snapshot.workspace.workflow?.notices[0]?.message).toMatch(/reopened/);
+    const first = snapshot.workspace.model.pods[0]!;
+    const firstToken = ['pod',hash(keyA),first.id,'1'.padStart(64,'0')].join('.');
+    const rotated = await put(snapshot.revision,{...snapshot.workspace,workflowAction:{kind:'invite',podId:first.id,digest:hash('rotated')}});
+    expect(rotated.status).toBe(200);
+    expect((await read(firstToken)).status).toBe(403);
+    expect((await approve(firstToken,snapshot.revision + 1)).status).toBe(403);
   });
 });

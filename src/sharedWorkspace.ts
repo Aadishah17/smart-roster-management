@@ -1,7 +1,10 @@
+import { isMonth } from './domain/model';
 import { freshWorkspace } from './workspace';
 import type { StoredWorkspace, Workspace } from './workspace';
 
 const keyPattern = /^[a-f0-9]{64}$/;
+const podToken = /^pod\.([a-f0-9]{64})\.([a-zA-Z0-9][a-zA-Z0-9_-]{0,119})\.([a-f0-9]{64})$/;
+const podStorage = 'shiftline-pod-review';
 const storageName = 'shiftline-private-workspace';
 const workspaceEndpoint = import.meta.env.MODE === 'firebase'
   ? 'https://shiftline-roster-aadi.vercel.app/api/workspace'
@@ -29,8 +32,26 @@ function persistKey(key: string) {
   }
 }
 
-export function createSharedAccess(): { key: string; link: string } {
+export interface SharedAccess {key: string; link: string; podId?: string; month?: string}
+export function createSharedAccess(): SharedAccess {
   const { hash, href, pathname, search } = window.location;
+  const review = hash.startsWith('#review=') ? hash.slice(8) : undefined;
+  let remembered: string | null = null;
+  try { remembered = window.sessionStorage.getItem(podStorage); } catch { /* Memory-only browser. */ }
+  const reviewKey = review ?? (!hash && remembered) ?? undefined;
+  if (reviewKey && podToken.test(reviewKey)) {
+    const podId = podToken.exec(reviewKey)![2];
+    const link = new URL(href);
+    link.hash = 'review=' + reviewKey;
+    try {
+      window.sessionStorage.setItem(podStorage, reviewKey);
+      window.history.replaceState(window.history.state, '', pathname + search);
+    } catch { /* Keep the scoped link when session storage is unavailable. */ }
+    const month = link.searchParams.get('month');
+    return {key: reviewKey, link: link.href, podId, ...(month && isMonth(month) ? {month} : {})};
+  }
+  if (review !== undefined) throw new Error('The pod review link is incomplete. Request a fresh link from operations.');
+  try {window.sessionStorage.removeItem(podStorage);} catch { /* Storage is optional. */ }
   const incomingKey = /^#workspace=([a-f0-9]{64})$/.exec(hash)?.[1];
   if (hash.startsWith('#workspace=')) {
     window.history.replaceState(window.history.state, '', pathname + search);
@@ -44,6 +65,20 @@ export function createSharedAccess(): { key: string; link: string } {
   link.search = '';
   link.hash = 'workspace=' + key;
   return { key, link: link.href };
+}
+
+async function hexDigest(text: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function makeReviewLink(access: SharedAccess, podId: string, month: string) {
+  if (access.podId || !keyPattern.test(access.key)) throw new Error('Only operations can create review links.');
+  const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,'0')).join('');
+  const link = new URL(access.link);
+  link.searchParams.set('month', month);
+  link.hash = ['review=pod', await hexDigest(access.key), podId, secret].join('.');
+  return {link: link.href, digest: await hexDigest(secret)};
 }
 
 function isWorkspace(value: unknown): value is Workspace {
@@ -60,7 +95,7 @@ async function request(key: string, data?: {
   workspace: Workspace;
   mode: 'edit' | 'reset' | 'undo';
 }): Promise<StoredWorkspace> {
-  if (!keyPattern.test(key)) throw new Error('Open a valid private workspace link and try again.');
+  if (!keyPattern.test(key) && !podToken.test(key)) throw new Error('Open a valid private workspace link and try again.');
 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -73,7 +108,9 @@ async function request(key: string, data?: {
         Authorization: 'Bearer ' + key,
         ...(data && { 'Content-Type': 'application/json' }),
       },
-      body: data ? JSON.stringify(data) : null,
+      body: data ? JSON.stringify(podToken.test(key)
+        ? {expectedRevision: data.expectedRevision, approveMonth: data.workspace.workflowAction?.kind === 'approve' ? data.workspace.workflowAction.month : undefined}
+        : data) : null,
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',

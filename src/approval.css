@@ -1,0 +1,10 @@
+.workflow-panel { border: 1px solid #d8dfdd; background: white; border-radius: 10px; padding: .8rem 1rem; margin: .6rem 0; color: #253432; }
+.workflow-panel summary { cursor: pointer; font-weight: 650; }
+.workflow-panel p, .workflow-panel small { font-size: .86rem; line-height: 1.5; color: #4d615d; }
+.workflow-panel ul, .workflow-panel ol { list-style: none; margin: 0; padding: 0; max-height: 26rem; overflow: auto; }
+.workflow-panel li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem 0; border-top: 1px solid #dde3e0; }
+.workflow-panel small, .workflow-panel label input { display: block; }
+.workflow-panel label { flex-basis: 100%; font-size: .85rem; }
+.workflow-panel input { width: 100%; }
+.workflow-table { overflow: auto; max-height: 24rem; }
+.workflow-table td, .workflow-table th { padding: .3rem; text-align: left; }

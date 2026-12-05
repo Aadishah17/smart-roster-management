@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { AlertCircle, ArrowRight, Building2, CalendarDays, ClipboardList, Filter, Layers3, UserRound, Users, X } from 'lucide-react';
 import { calendarLabels, monthDates, weekday, type CoverageRule, type Employee, type EmployeeEvent, type Model, type Roster as MonthRoster } from './domain/model';
 import { employeeDayStatus, type CoverageEntry, type RosterConflict, type ValidationResult } from './domain/scheduler';
+import { ConflictAssistant } from './ConflictAssistant';
 import './roster.css';
 
 interface RosterProps {
@@ -390,6 +391,7 @@ export default function Roster({ model, roster, validation, onManualChange, onCl
                     <p>{issue.action}</p>
                     {issue.options.length > 0 && <ul>{issue.options.map((option) => <li key={option.employeeId}>{employees.get(option.employeeId)?.name ?? option.employeeId} ({option.kind}) · {option.reason}</li>)}</ul>}
                   </details>
+                  <ConflictAssistant issue={issue} employees={model.employees} />
                   {(rules.has(issue.ruleId) || issue.employeeIds.some((id) => employees.has(id))) && <button type="button" className="roster-icon-button" onClick={() => inspectIssue(issue)}>View day <ArrowRight size={14} aria-hidden="true" /></button>}
                 </li>)}</ul>
               )}

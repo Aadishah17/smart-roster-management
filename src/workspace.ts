@@ -1,9 +1,12 @@
+import { applyWorkflow, type Workflow, type WorkflowAction } from './workflow';
 import { isMonth } from './domain/model';
 import type { Model, Roster } from './domain/model';
 import { createDemoModel } from './domain/seed';
 
 export interface Workspace {
   version: 1;
+  workflow?: Workflow;
+  workflowAction?: WorkflowAction;
   model: Model;
   rosters: Record<string, Roster>;
 }
@@ -71,7 +74,7 @@ export function writeWorkspace(
     const store = transaction.objectStore(dataStore);
     const check = store.get(workspaceKey);
     const backup = mode === 'reset' ? current.workspace : mode === 'edit' ? current.backup : undefined;
-    const result = { workspace, revision: current.revision + 1, backup };
+    const result = { workspace: applyWorkflow(current.workspace, workspace, 'local', mode), revision: current.revision + 1, backup };
     let stale = false;
     check.onsuccess = () => {
       if ((check.result?.revision ?? 0) !== current.revision) {

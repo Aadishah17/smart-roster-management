@@ -53,9 +53,24 @@ The seed includes 32 fictional employees in five pods and 53 coverage rules acro
 
 1. In **Monthly roster**, select December 2026 and click **Generate roster**.
 2. Open the Brands view and select **Fable & Fern**. Customer Support runs on Sundays and public holidays. Abandoned Cart Conversions closes on the configured holidays. Compare both with a process configured to close on Sundays and holidays.
-3. On the Employees tab, select Meera Iyer and open her **December 8** cell. Use **Record unavailability**, select **Approved leave** and save. In **Roster review**, open **People and next steps** on each shortage to check Avni Thakur's eligibility. Open **View day**, click **Repair this date**, and confirm both processes are covered.
-4. Record approved leave for **Priya Menon** on **December 10**, then repair that date. At **Forma & Field**, Shreya Kapoor can take Retention and Rohan Das can fill one of the two required Customer Support positions. The support shortage remains open.
-5. Check that **Publish roster** is disabled and the issue count explains why. Remove the demo leave entry or arrange an eligible staffing correction before publishing. Use **Reset demo data** to restore the fictional workspace, or **Undo demo reset** to recover the previous workspace. **Demo scenarios** provides shortcuts for adding the same approved leave examples.
+3. Record approved leave for **Meera Iyer** on **December 8** using her employee cell or **Demo scenarios**. Reopen Fable & Fern for that date. Avni Thakur now covers both processes automatically.
+4. Record leave for **Priya Menon** on **December 10**. Shreya Kapoor can cover Retention at Forma & Field, but Rohan Das fills only one of two Customer Support positions. Open the remaining shortage and ask the conflict assistant which backups are available.
+5. Remove Priya's new entry in **Configuration** to restore coverage. Collect the pod reviews, then publish as operations manager. Record another availability change to see a published roster reopen and a notification appear.
+
+## Optional assessment features
+
+| Feature | How to try it |
+| --- | --- |
+| Fair distribution of rest | Generate a month. Among otherwise equivalent staff the scheduler balances distinct workdays in the week, weekend duties, and monthly workdays. The rotation alternative includes qualified backups earlier. |
+| Employee preferences | Set preferred weekly offs on an employee. The review panel lists preferred days worked when demand takes precedence. |
+| Automatic regeneration | Save, move, or remove approved leave. Affected rosters update in the same save. The scheduler keeps manual locks and shows any remaining shortage. |
+| Backup recommendations | Open a shortage and expand **People and next steps** to see eligible people and the reason each person can or cannot cover it. |
+| Alternative plans | Open **Compare plans** to compare primary staffing with a broader rotation. Inspect coverage, rest, and named assignment differences by date before applying an alternative as a draft. |
+| Pod and operations approvals | Create a review link for each staffed pod and give it to its lead. Each lead reviews and approves the draft. The operations manager publishes after all required approvals and coverage checks pass. The browser-local edition lets evaluators perform both roles. |
+| Published-roster notifications | Publish a month, then change its schedule. The workspace keeps an in-app notification history. Other open sessions check for updates on focus and every 30 seconds while visible. Choose **Load changes** to review the latest revision. |
+| Spreadsheet export | **Export CSV** downloads the current month, including off days, leave, assignment validity and coverage counts. Open it in Excel or import it into Google Sheets. |
+| AI-assisted conflict explanations | Expand **Ask the conflict assistant** and ask a scheduling question. A local text classifier matches the question to labeled examples and retrieves the relevant evidence from the validator. It works offline, requires no API key and cannot edit the schedule. |
+| Dynamic teams and clients | In **Configuration**, add a pod, brand, process, coverage rule and an eligible employee. Generate a roster with the new records. |
 
 See the [demo script](docs/DEMO-SCRIPT.md) for the complete walkthrough, the [approach note](docs/APPROACH.md) for rationale, and the [requirements checklist](docs/REQUIREMENTS.md) for acceptance and verification status.
 
@@ -96,7 +111,7 @@ A pod has employees and identifies its lead. A coverage rule connects a brand an
 
 ### 2. How does the system generate a roster and determine whether it satisfies the required constraints?
 
-The generator walks the selected month's dates, calculates demand for each open rule, and groups requirements whose eligible staff overlap. It searches harder-to-fill requirements first and stops after a bounded number of choices. It prioritizes valid existing assignments during repair, then prefers working around preferred days off and retaining primary ownership. A separate validator recalculates demand and valid headcount from the resulting rows. It checks eligibility and constraints that depend on multiple rows, including daily employee capacity. A roster can be published after mandatory findings are cleared.
+The generator walks the selected month's dates, calculates demand for each open rule, and groups requirements whose eligible staff overlap. It searches harder-to-fill requirements first and stops after a bounded number of choices. It prioritizes valid existing assignments during repair, then prefers working around preferred days off and retaining primary ownership. A separate validator recalculates demand and valid headcount from the resulting rows. It checks eligibility and constraints that depend on multiple rows, including daily employee capacity. Operations can publish once mandatory findings are cleared and the pod leads have approved the current draft.
 
 ### 3. How did you handle single-resource brands versus brands with multiple employees?
 
@@ -104,7 +119,7 @@ The same per-process rules cover both cases. In the fictional data, about 80% of
 
 ### 4. What happens when the employee managing every process for a brand is unavailable on a required day?
 
-The approved entry takes effect immediately. Validation reevaluates every roster assignment involving the employee and reports each affected brand and process with valid coverage against the requirement. The manager can inspect eligible candidates and run repair. Repair counts a backup only if that person can actually take the responsibility given their eligibility, availability, and capacity.
+The approved entry takes effect immediately. Validation reevaluates every roster assignment involving the employee and reports each affected brand and process with valid coverage against the requirement. Saving the change triggers repair, and the manager can inspect the resulting assignments and any remaining gaps. Repair counts a backup only if that person can actually take the responsibility given their eligibility, availability, and capacity.
 
 ### 5. How does the system handle conflicting requirements or insufficient staffing?
 
@@ -112,7 +127,7 @@ A coverage finding shows the date, brand, process, required staffing, valid staf
 
 ### 6. Which parts did you automate, and which did you leave under human control? Why?
 
-The app calculates dated demand, proposes assignments, revalidates edits and offers repair. Managers own the source rules, approved events, eligibility decisions, manual schedule choices and publication. Saved manual choices can intentionally lock empty positions. Managers can use **Use automatic scheduling** to release a manual choice on that date and process. Configuration changes put existing rosters back into draft for review.
+The app calculates dated demand, proposes assignments, revalidates edits and regenerates affected dates after availability changes. Managers own the source rules, approved events, eligibility decisions, manual schedule choices and publication. Saved manual choices can intentionally lock empty positions. Managers can use **Use automatic scheduling** to release a manual choice on that date and process. A change to a published plan reopens review and records a workspace notification.
 
 ### 7. If the team and brand count doubled, what would you change?
 
@@ -120,8 +135,8 @@ I would benchmark typical months and deliberately sparse eligibility graphs, the
 
 ### 8. With one additional week, what would you improve first?
 
-I would add named manager accounts, per-role authorization, revocable invitations, and an audit history for approvals and publications. I would then pilot the planner with an operations manager to exercise leave approvals, manual locks and publication across several month boundaries.
+I would add named accounts, identity-backed signatures for approvals, and a longer-lived audit history. I would then pilot the planner with an operations manager to exercise leave approvals, manual locks and publication across several month boundaries.
 
 ## Scope limits
 
-The model covers whole dates using configured estimates of compatible workload. Precise intra-day shift times, overnight transitions and time-zone conversions would require a different time model. Clearing site data removes the static edition's local copy. The shared edition provides workspace access through the private edit link. Named accounts, audit history and automatic synchronization between open tabs are beyond the assessment scope. The generator gives up after bounded work. A confirmed impossibility requires evidence from the availability bound.
+The model covers whole dates using configured estimates of compatible workload. Precise intra-day shift times, overnight transitions and time-zone conversions would require a different time model. Clearing site data removes the static edition's local copy. The shared edition provides workspace access through the private edit link. Private reviewer links establish pod-level approval rights. They do not establish the identity of the person using a link. Notices are delivered in the app. The generator gives up after bounded work. A confirmed impossibility requires evidence from the availability bound.

@@ -456,6 +456,8 @@ function schedule(
   roster: Roster,
   changes: ReadonlySet<string>,
   related: readonly Assignment[],
+  strategy: 'continuity' | 'rotation' = 'continuity',
+  preserveIncumbents = true,
 ): Roster {
   const index = indexModel(model);
   const dates = new Set(rosterDates(roster.month));
@@ -464,11 +466,24 @@ function schedule(
   const locks = new Set((manualEdits ?? []).map((pair) => ruleOn(pair.date, pair.ruleId)));
   const fixed = roster.assignments.filter((row) => !changes.has(row.date)
     || (index.rules.has(row.ruleId) && (row.manual || locks.has(ruleOn(row.date, row.ruleId)))));
-  const incumbents = new Set(roster.assignments.map(assignmentKey));
+  const incumbents = new Set(preserveIncumbents ? roster.assignments.map(assignmentKey) : []);
   const fixedByDay = collectEmployeeDays(index, fixed, (date) => dates.has(date));
   const { accepted, blocked } = checkAssignedDays(index, fixedByDay, workDays);
+  // Count distinct working dates. Covering two compatible processes on one date consumes one day of rest.
+  const monthDays: WorkDays = new Map();
+  const weekendDays: WorkDays = new Map();
+  function countDate(row: Assignment) {
+    const counts = [monthDays];
+    if ([0, 6].includes(weekday(row.date))) counts.push(weekendDays);
+    for (const map of counts) {
+      const days = map.get(row.employeeId) ?? new Set<string>();
+      days.add(row.date);
+      map.set(row.employeeId, days);
+    }
+  }
   const fixedCount = new Map<string, number>();
   for (const row of [...accepted.values()].flat()) {
+    countDate(row);
     const key = ruleOn(row.date, row.ruleId);
     fixedCount.set(key, (fixedCount.get(key) ?? 0) + 1);
   }
@@ -476,6 +491,8 @@ function schedule(
   const automatic: Assignment[] = [];
   for (const date of dates) {
     if (!changes.has(date)) continue;
+    const week = monday(date);
+    const weekend = [0, 6].includes(weekday(date));
     const slots: Slot[] = [];
     for (const rule of model.rules) {
       const key = ruleOn(date, rule.id);
@@ -484,7 +501,7 @@ function schedule(
       if (missing < 1) continue;
       const eligibility = index.eligibility.get(rule.id);
       if (!eligibility) continue;
-      const candidates: { id: string; score: number }[] = [];
+      const candidates: { id: string; continuity: number; backup: number; week: number; weekend: number; month: number }[] = [];
       for (const [employeeId, kind] of eligibility) {
         const employee = index.employees.get(employeeId)!;
         const personDay = personOn(date, employeeId);
@@ -493,16 +510,28 @@ function schedule(
         if (capacityForNewRule(index, employee, rule, current)) continue;
         const preferredOff = employee.preferredOff.includes(weekday(date));
         const incumbent = incumbents.has(assignmentKey({ date, ruleId: rule.id, employeeId }));
-        const score = Number(!incumbent) * 4 + Number(preferredOff) * 2 + Number(kind === 'backup');
-        candidates.push({ id: employeeId, score });
+        const weekDates = workDays.get(personOn(week, employeeId));
+        const scheduledToday = weekDates?.has(date) ?? false;
+        candidates.push({
+          id: employeeId,
+          continuity: Number(!incumbent) * 2 + Number(preferredOff),
+          backup: Number(kind === 'backup'),
+          week: (weekDates?.size ?? 0) + Number(!scheduledToday),
+          weekend: weekend ? (weekendDays.get(employeeId)?.size ?? 0) + Number(!scheduledToday) : 0,
+          month: (monthDays.get(employeeId)?.size ?? 0) + Number(!scheduledToday),
+        });
       }
-      candidates.sort((a, b) => a.score - b.score || a.id.localeCompare(b.id));
+      candidates.sort((a, b) => a.continuity - b.continuity
+        || (strategy === 'continuity' ? a.backup - b.backup : 0)
+        || a.week - b.week || a.weekend - b.weekend || a.month - b.month
+        || a.backup - b.backup || a.id.localeCompare(b.id));
       if (candidates.length) slots.push({ rule, missing: Math.min(missing, candidates.length), candidates: candidates.map(({ id }) => id) });
     }
 
     for (const component of connectedSlots(slots)) {
       for (const row of solveComponent(index, date, component, accepted)) {
         automatic.push(row);
+        countDate(row);
         addWorkDay(workDays, date, row.employeeId);
       }
     }
@@ -512,6 +541,11 @@ function schedule(
     a.date.localeCompare(b.date) || a.ruleId.localeCompare(b.ruleId) || a.employeeId.localeCompare(b.employeeId)
   ));
   return { ...roster, status: 'draft', assignments, ...(manualEdits ? { manualEdits } : {}) };
+}
+
+/** Preview the whole month, retaining manual choices but without favoring previous automatic assignments. */
+export function alternativeRoster(model: Model, roster: Roster, related: readonly Assignment[], strategy: 'rotation' | 'continuity'): Roster {
+  return schedule(model, roster, new Set(rosterDates(roster.month)), related, strategy, false);
 }
 
 export function generateRoster(model: Model, month: string, related: readonly Assignment[] = []): Roster {

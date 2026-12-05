@@ -7,6 +7,11 @@ import {
 } from 'lucide-react';
 import RosterView from './Roster';
 import Settings from './Settings';
+import Alternatives from './Alternatives';
+import { RosterExport } from './RosterExport';
+import { regenerateAfterModelChange } from './domain/regeneration';
+import { ApprovalPanel, NotificationFeed } from './ApprovalPanel';
+import { allPodsApproved, applyWorkflow } from './workflow';
 import { isMonth, monthDates, monthLabel } from './domain/model';
 import type { EmployeeEvent, Model, Roster } from './domain/model';
 import { generateRoster, repairRoster, validateRoster } from './domain/scheduler';
@@ -18,7 +23,7 @@ import { createSharedAccess, readSharedWorkspace, writeSharedWorkspace } from '.
 type StoredWorkspace = Awaited<ReturnType<typeof readWorkspace>>;
 type SaveMode = 'edit' | 'reset' | 'undo';
 type Page = 'roster' | 'configuration';
-type Modal = 'demo' | 'reset' | 'undo' | 'guide' | 'share';
+type Modal = 'demo' | 'reset' | 'undo' | 'guide' | 'share' | 'compare';
 const centralHost = import.meta.env.MODE === 'central' || import.meta.env.MODE === 'firebase';
 
 function otherAssignments(workspace: Workspace, month: string) {
@@ -33,12 +38,6 @@ function replaceRoster(workspace: Workspace, roster: Roster): Workspace {
     }
   }
   return next;
-}
-
-function addModel(workspace: Workspace, model: Model): Workspace {
-  const rosters = Object.fromEntries(Object.entries(workspace.rosters)
-    .map(([month, roster]) => [month, { ...roster, status: 'draft' as const }]));
-  return { ...workspace, model, rosters };
 }
 
 function moveMonth(month: string, direction: number) {
@@ -66,7 +65,10 @@ function AppDialog({ title, children, onClose }: { title: string; children: Reac
 export default function App() {
   const [stored, setStored] = useState<StoredWorkspace>();
   const [page, setPage] = useState<Page>('roster');
-  const [month, setMonth] = useState(demoMonth);
+  const [month, setMonth] = useState(() => {
+    const selected = new URL(window.location.href).searchParams.get('month');
+    return selected && isMonth(selected) ? selected : demoMonth;
+  });
   const [modal, setModal] = useState<Modal>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -74,6 +76,7 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [sharedAccess, setSharedAccess] = useState<ReturnType<typeof createSharedAccess>>();
   const [initialError, setInitialError] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<StoredWorkspace>();
   const [copied, setCopied] = useState(false);
   const database = useRef<IDBDatabase>(null);
   const saveLock = useRef(false);
@@ -115,11 +118,39 @@ export default function App() {
     };
   }, []);
 
+  const revision = stored?.revision;
+  const leadView = Boolean(sharedAccess?.podId);
+  useEffect(() => {
+    if (revision === undefined || (!sharedAccess && !database.current)) return;
+    let active = true;
+    let checking = false;
+    async function check() {
+      if (checking || document.hidden || saveLock.current) return;
+      checking = true;
+      try {
+        const latest = sharedAccess ? await readSharedWorkspace(sharedAccess.key) : await readWorkspace(database.current!);
+        if (active && latest.revision > revision!) setAvailableUpdate(latest);
+      } catch {
+        // A transient polling failure leaves the current editor intact.
+      } finally { checking = false; }
+    }
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [revision, sharedAccess]);
+
   const workspace = stored?.workspace;
   const roster = workspace?.rosters[month];
-  const validation = useMemo(() => workspace && roster
-    ? validateRoster(workspace.model, roster, otherAssignments(workspace, month))
-    : undefined, [workspace, roster, month]);
+  const related = useMemo(() => workspace ? otherAssignments(workspace, month) : [], [workspace, month]);
+  const validation = useMemo(() => workspace && roster && !leadView
+    ? validateRoster(workspace.model, roster, related)
+    : undefined, [workspace, roster, related, leadView]);
 
   async function save(next: Workspace, status: string, mode: SaveMode = 'edit') {
     if (!stored || saveLock.current) return false;
@@ -130,7 +161,7 @@ export default function App() {
       const inMemoryBackup = mode === 'reset' ? stored.workspace : mode === 'edit' ? stored.backup : undefined;
       const updated = sharedAccess ? await writeSharedWorkspace(sharedAccess.key, stored, next, mode) : database.current
         ? await writeWorkspace(database.current, stored, next, mode)
-        : { workspace: next, revision: stored.revision + 1, backup: inMemoryBackup };
+        : { workspace: applyWorkflow(stored.workspace, next, 'local', mode), revision: stored.revision + 1, backup: inMemoryBackup };
       setStored(updated);
       setMessage(status);
       return true;
@@ -193,7 +224,7 @@ export default function App() {
   }
 
   async function changeModel(model: Model) {
-    return workspace ? save(addModel(workspace, model), 'Configuration saved. Existing rosters are ready for review.') : false;
+    return workspace ? save(regenerateAfterModelChange(workspace, model), 'Configuration saved. Affected rosters have been recalculated.') : false;
   }
 
   async function addEvent(event: EmployeeEvent, demo = false) {
@@ -207,8 +238,8 @@ export default function App() {
       return false;
     }
     const events = [...workspace.model.events.filter((item) => item.id !== event.id), event];
-    const next = addModel(workspace, { ...workspace.model, events });
-    const saved = await save(next, 'Approved availability saved. Coverage has been checked automatically.');
+    const next = regenerateAfterModelChange(workspace, { ...workspace.model, events });
+    const saved = await save(next, 'Availability saved. Affected assignments have been regenerated and checked.');
     if (saved) {
       if (demo) {
         setMonth(demoMonth);
@@ -220,7 +251,7 @@ export default function App() {
   }
 
   function publish() {
-    if (!workspace || !roster || !validation?.canPublish) return;
+    if (!workspace || !roster || !validation?.canPublish || leadView || !allPodsApproved(workspace, month)) return;
     void save(replaceRoster(workspace, { ...roster, status: 'published' }), `${monthLabel(month)} roster published in this workspace.`);
   }
 
@@ -254,9 +285,9 @@ export default function App() {
         </button>
         <nav className="app-nav" aria-label="Main navigation">
           <button aria-current={page === 'roster' ? 'page' : undefined} type="button" onClick={() => launchPage('roster')}><CalendarRange size={19} /> Monthly roster</button>
-          <button aria-current={page === 'configuration' ? 'page' : undefined} type="button" onClick={() => launchPage('configuration')}><Settings2 size={19} /> Configuration</button>
+          {!leadView && <button aria-current={page === 'configuration' ? 'page' : undefined} type="button" onClick={() => launchPage('configuration')}><Settings2 size={19} /> Configuration</button>}
         </nav>
-        <div className="app-sidebar-bottom">
+        {!leadView && <div className="app-sidebar-bottom">
           <div className="sidebar-demo">
             <div className="sidebar-demo-heading"><Database size={17} /> Demo workspace</div>
             <p>{centralHost ? 'Fictional teams and brands. Changes are saved to your shared workspace.' : 'Fictional teams and brands. Changes are saved in this browser.'}</p>
@@ -265,7 +296,7 @@ export default function App() {
           {sharedAccess && <button type="button" className="side-link" onClick={() => { setCopied(false); setModal('share'); }}><Link2 size={17} /> Workspace edit link</button>}
           <button className="side-link" type="button" onClick={() => setModal('reset')}><ListRestart size={17} /> Reset demo data</button>
           {stored?.backup && <button className="side-link" type="button" onClick={() => setModal('undo')}><RefreshCw size={17} /> Undo demo reset</button>}
-        </div>
+        </div>}
       </aside>
 
       <main id="workspace-main" className="app-main" tabIndex={-1}>
@@ -275,6 +306,13 @@ export default function App() {
         </div>
 
         <div className="app-content">
+          {availableUpdate && stored && availableUpdate.revision > stored.revision && <div className="app-feedback" role="status">
+            A newer version of this workspace is available.
+            <button type="button" className="button button-subtle" disabled={saving} onClick={() => {
+              setStored(availableUpdate); setAvailableUpdate(undefined); setMessage('Latest roster and notifications loaded.'); setError('');
+            }}>Load changes</button>
+          </div>}
+          {workspace && <NotificationFeed workspace={workspace} />}
           {storageWarning && <div className="app-feedback app-feedback-error" role="status">{storageWarning}</div>}
           {error && <div className="app-feedback app-feedback-error" role="alert"><ShieldAlert size={17} /> {error}<button type="button" className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button></div>}
           {!model ? (initialError ? <button className="button button-primary" type="button" onClick={() => window.location.reload()}>Retry opening workspace</button> : <p className="app-loading" role="status">Opening the demo workspace…</p>) : page === 'configuration' ? (
@@ -289,11 +327,13 @@ export default function App() {
           ) : (
             <>
               <div className="app-heading">
-                <div><h1>Monthly roster</h1><p>Plan staffing and check coverage across teams, brands and processes.</p></div>
-                <div className="app-heading-actions">
+                <div><h1>{leadView ? 'Pod roster review' : 'Monthly roster'}</h1><p>{leadView ? 'Review your pod’s assignments and record your decision.' : 'Plan staffing and check coverage across teams, brands and processes.'}</p></div>
+                {!leadView && <div className="app-heading-actions">
                   <button className="button button-primary" type="button" onClick={generate} disabled={saving}><RefreshCw size={16} /> {roster ? 'Regenerate roster' : 'Generate roster'}</button>
-                  {roster && <button className="button button-subtle" type="button" onClick={publish} disabled={saving || !validation?.canPublish || roster.status === 'published'} aria-describedby={mandatory ? 'publish-help' : undefined}><ClipboardCheck size={17} /> {roster.status === 'published' ? 'Published' : 'Publish roster'}</button>}
-                </div>
+                  {roster && <button className="button button-subtle" type="button" onClick={publish} disabled={saving || !validation?.canPublish || !allPodsApproved(workspace!, month) || roster.status === 'published'} aria-describedby={mandatory ? 'publish-help' : undefined}><ClipboardCheck size={17} /> {roster.status === 'published' ? 'Published' : 'Publish roster'}</button>}
+                  {roster && <button type="button" className="button button-subtle" onClick={() => setModal('compare')}>Compare plans</button>}
+                  {roster && validation && <RosterExport model={model} roster={roster} validation={validation} />}
+                </div>}
               </div>
 
               <div className="app-period">
@@ -303,23 +343,33 @@ export default function App() {
                   <button className="icon-button" type="button" aria-label="Next month" disabled={!isMonth(moveMonth(month, 1))} onClick={() => selectMonth(moveMonth(month, 1))}><ChevronRight size={18} /></button>
                 </div>
                 <div className={`app-state${roster?.status === 'published' ? ' is-published' : ''}`}><span />{stateLabel}</div>
+                {!leadView && workspace && roster?.status === 'draft' && mandatory === 0 && !allPodsApproved(workspace, month) && <span className="approval-help">Pod lead approvals required before publishing.</span>}
                 {mandatory > 0 && <span id="publish-help" className="publish-help">Resolve {mandatory} mandatory {mandatory === 1 ? 'issue' : 'issues'} before publishing.</span>}
               </div>
 
-              <div className="app-metrics" role="group" aria-label="Roster summary">
+              {!leadView && <div className="app-metrics" role="group" aria-label="Roster summary">
                 <div className="metric-card"><span className="metric-icon"><UsersRound size={18} /></span><div><p>Team members</p><strong>{roster ? `${working.size} / ${model.employees.length}` : model.employees.length}</strong><small>{roster ? 'Assigned at least one day' : `Across ${model.pods.length} operational pods`}</small></div></div>
                 <div className="metric-card"><span className="metric-icon"><ClipboardCheck size={18} /></span><div><p>Coverage</p><strong>{roster ? `${requiredRows.length ? Math.round(100 * coveredRows / requiredRows.length) : 100}%` : '—'}</strong><small>{roster ? `${coveredRows.toLocaleString()} of ${requiredRows.length.toLocaleString()} required process-days` : 'Calculated after generation'}</small></div></div>
                 <div className={`metric-card${gaps ? ' metric-alert' : ''}`}><span className="metric-icon"><ShieldAlert size={18} /></span><div><p>Coverage gaps</p><strong>{roster ? gaps : '—'}</strong><small>{roster ? `${mandatory} mandatory ${mandatory === 1 ? 'issue' : 'issues'} in total` : 'Checked before publishing'}</small></div></div>
                 <div className="metric-card"><span className="metric-icon"><Clock3 size={18} /></span><div><p>Client operations</p><strong>{model.brands.length}</strong><small>{model.rules.length} brand-process rules</small></div></div>
-              </div>
+              </div>}
 
               {message && <p className="app-feedback" role="status"><Check size={16} /> {message}</p>}
-              <RosterView key={month} model={model} roster={roster} validation={validation} onManualChange={editAssignments} onAddEvent={addEvent} onClearManual={clearManualAssignment} onRepair={repair} onSettings={() => launchPage('configuration')} onGenerate={generate} />
+              {leadView && !roster && <p>This month has no roster to review.</p>}
+              {roster && workspace && <ApprovalPanel workspace={workspace} month={month} access={sharedAccess} saving={saving} save={save} />}
+              {!leadView && <RosterView key={month} model={model} roster={roster} validation={validation} onManualChange={editAssignments} onAddEvent={addEvent} onClearManual={clearManualAssignment} onRepair={repair} onSettings={() => launchPage('configuration')} onGenerate={generate} />}
             </>
           )}
         </div>
       </main>
 
+      {modal === 'compare' && workspace && roster && !leadView && <AppDialog title="Compare roster plans" onClose={() => setModal(undefined)}>
+        <Alternatives model={workspace.model} roster={roster} related={related} saving={saving} onApply={async plan => {
+          const saved = await save(replaceRoster(workspace, plan), 'Alternative saved as the current draft.');
+          if (saved) setModal(undefined);
+          return saved;
+        }} />
+      </AppDialog>}
       {modal === 'share' && sharedAccess && (
         <AppDialog title="Workspace edit link" onClose={() => setModal(undefined)}>
           <p>Anyone with this private link can view and edit this workspace. Use it to open the same roster on another device or share it with another manager.</p>
@@ -356,7 +406,7 @@ export default function App() {
             <div><dt>Daily staffing</dt><dd>Each process has its own operating calendar and staffing minimum. A holiday or Sunday closes only the processes configured to close that day.</dd></div>
             <div><dt>Eligibility and capacity</dt><dd>Primary and backup allocations both define eligibility. Each assignment uses its configured capacity points. Exclusive work takes the whole day.</dd></div>
             <div><dt>Availability and rest</dt><dd>Approved leave, comp-offs, unavailable dates, fixed weekly offs and configured weekly limits are required. Preferred weekly offs may be used to cover demand.</dd></div>
-            <div><dt>Coverage and publishing</dt><dd>Only valid assignments count. Candidate supply can prove a shortage. Other unresolved gaps can require a different arrangement or a rule change. Publishing requires every mandatory check to pass.</dd></div>
+            <div><dt>Coverage and publishing</dt><dd>Only valid assignments count. Candidate supply can prove a shortage. Other unresolved gaps can require a different arrangement or a rule change. Publishing requires every mandatory check to pass and pod leads to approve the draft.</dd></div>
             <div><dt>Repairing a draft</dt><dd>Repair revisits the selected dates and keeps manual entries when possible. Review any remaining gap or invalid assignment before publishing.</dd></div>
           </dl>
         </AppDialog>
